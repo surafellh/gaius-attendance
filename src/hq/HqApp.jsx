@@ -1,3 +1,4 @@
+import { HelpButton } from '../views/Help';
 import { useMemo, useState } from 'react';
 import { semesterOf, semNo, semYear, addDays } from '../lib/ethiopian';
 import { roleName } from '../lib/roles';
@@ -74,6 +75,7 @@ export default function HqApp({ L = () => 'en', myLang, setMyLang, R, today, pro
             )}
             {onCenterSide && <button className="side-switch" onClick={onCenterSide} title="Switch to the center side (Gerji, Mekanisa… as the center sees it)"><Icon.layers /><span className="desk-only">Center side</span></button>}
             {realProfile.role === 'admin' && <button className={`top-icon hide-phone ${tab === 'users' ? 'on' : ''}`} onClick={() => go('users')} aria-label="App admin" title="App admin"><Icon.settings /></button>}
+            <HelpButton page={tab === 'users' ? 'users' : `hq-${tab}`} hq />
             <button className="avatar" onClick={() => setMenu(true)} aria-label="Account">{initials}</button>
           </div>
         </div>

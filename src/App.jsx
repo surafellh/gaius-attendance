@@ -3,6 +3,7 @@ import { supabase, fetchAll } from './lib/supabase';
 import { latestSunday, todayIso, semesterOf, semesterStart, etLabel } from './lib/ethiopian';
 import { indexAttendance, activeOn, weekSummary } from './lib/stats';
 import { can, roleName, setRoleNames, setRoles } from './lib/roles';
+import { HelpButton } from './views/Help';
 import Dashboard from './views/Dashboard';
 import Attendance from './views/Attendance';
 import FollowUp from './views/FollowUp';
@@ -350,6 +351,7 @@ function Main({ profile: realProfile }) {
               </button>
             )}
             {(perm.users || realProfile.role === 'admin') && <button className={`top-icon hide-phone ${tab2 === 'users' ? 'on' : ''}`} onClick={() => goTab('users')} aria-label="App admin: users and access" title="App admin"><Icon.settings /></button>}
+            <HelpButton page={tab2} />
             <button className="avatar" onClick={() => setMenu(true)} aria-label="Account and settings">{initials}</button>
           </div>
         </div>

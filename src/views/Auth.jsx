@@ -47,6 +47,7 @@ export default function Auth({ recovery, onRecovered, embedded, start = 'in', si
           {msg && <div className="banner">{msg}</div>}
           <button className="btn lime wide" disabled={busy}>{busy ? 'One moment…' : titles[mode]}</button>
         </form>
+        {mode === 'in' && <p className="small muted" style={{ marginTop: 12 }}>Got a temporary password from your coordinator? Sign in with it, then change it under Account.</p>}
         {mode !== 'new' && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginTop: 12 }}>
             {mode === 'in' && <button className="link" onClick={() => { setMode('forgot'); setMsg(''); }}>Forgot password?</button>}

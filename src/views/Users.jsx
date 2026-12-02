@@ -43,6 +43,7 @@ export default function Users({ D, R, perm, profile, realProfile, viewAs, setVie
       )}
       {msg && <div className="banner ok">{msg}</div>}
       {pending.length > 0 && <div className="banner">{pending.length} account{pending.length > 1 ? 's' : ''} waiting for approval.</div>}
+      <TempPassword isAdmin={isAdmin} centers={R?.centers || []} myCenter={me.center_id} />
 
       <section className="card">
         <div className="card-head"><div><div className="card-title">{D.center?.name} center</div><div className="card-sub">The leaders' meeting day drives the Meeting page, dashboard reminder and the weekly phone reminder.</div></div></div>
@@ -99,3 +100,62 @@ export default function Users({ D, R, perm, profile, realProfile, viewAs, setVie
     </div>
   );
 }
+
+// A temporary password for someone who cannot confirm their email: the admin (any center) or a coordinator (their own center)
+// creates the account or gives a new password, and shows it once.
+function TempPassword({ isAdmin, centers, myCenter }) {
+  const [f, setF] = useState({ name: '', email: '', role: 'viewer', center: String(myCenter || '') });
+  const [out, setOut] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  async function give(e) {
+    e.preventDefault();
+    setBusy(true); setErr(''); setOut(null); setCopied(false);
+    const { data, error } = await supabase.rpc('create_temp_login', {
+      p_email: f.email, p_name: f.name, p_role: f.role, p_center: isAdmin ? Number(f.center) : null,
+    });
+    setBusy(false);
+    if (error) return setErr(error.message);
+    const row = Array.isArray(data) ? data[0] : data;
+    setOut({ email: f.email.trim().toLowerCase(), password: row.out_password, isNew: row.out_new });
+    setF({ ...f, name: '', email: '' });
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(out.password); setCopied(true); } catch { setCopied(false); }
+  }
+
+  return (
+    <section className="card">
+      <div className="card-head"><div>
+        <div className="card-title">Give a temporary password</div>
+        <div className="card-sub">For someone who can't confirm their email. Enter their name and email, then give them the password in person or by phone. They sign in with it and change it under Account. The password is shown once, so copy it before you leave the page.</div>
+      </div></div>
+      <form className="form" onSubmit={give}>
+        <div className="row2">
+          <label>Full name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
+          <label>Email<input type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></label>
+        </div>
+        <div className="row2">
+          <label>Role in the center<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
+            {CENTER_ROLE_KEYS.map((k) => <option key={k} value={k}>{roleName(k)}</option>)}
+          </select></label>
+          {isAdmin && <label>Center<select value={f.center} onChange={(e) => setF({ ...f, center: e.target.value })}>
+            {centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></label>}
+        </div>
+        {err && <div className="banner err">{err}</div>}
+        <button className="btn lime" disabled={busy} style={{ alignSelf: 'flex-start' }}>{busy ? 'One moment…' : 'Create temporary password'}</button>
+      </form>
+      {out && (
+        <div className="banner ok" style={{ marginTop: 12 }}>
+          <div>{out.isNew ? 'Account created for' : 'New temporary password for'} <b>{out.email}</b>. Password: <code className="temp-pw">{out.password}</code></div>
+          <div className="small" style={{ marginTop: 6 }}>{out.isNew ? 'Their account is ready now. Their old password, if any, no longer works.' : 'Their previous password no longer works.'}
+            {' '}<button className="link" onClick={copy}>{copied ? 'Copied' : 'Copy password'}</button></div>
+        </div>
+      )}
+    </section>
+  );
+}
+

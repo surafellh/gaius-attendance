@@ -1142,3 +1142,19 @@ p.pad { padding-bottom: 12px; }
 .land-lang button { padding: 4px 10px; font-size: .78rem; }
 .cal-strip .hq-chip { max-width: 100% !important; }
 .strip-items { min-width: 0; }
+
+/* ───────── help guide ───────── */
+.help-sheet { max-width: 680px; }
+.help-h { font-size: .95rem; font-weight: 800; margin: 16px 0 8px; }
+.help-list { padding-left: 20px; display: grid; gap: 8px; font-size: .92rem; line-height: 1.5; }
+.help-roles { display: grid; gap: 8px; }
+.help-roles div { background: var(--surface-2, #f4f7f1); border-radius: 12px; padding: 9px 12px; }
+.help-roles dt { font-weight: 700; font-size: .9rem; }
+.help-roles dd { margin: 2px 0 0; font-size: .88rem; color: var(--muted, #556); }
+.help-page { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.help-page summary { font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.help-page p { font-size: .9rem; line-height: 1.5; margin: 8px 0 6px; }
+.help-page ul { padding-left: 20px; font-size: .88rem; line-height: 1.5; display: grid; gap: 4px; }
+.help-btn svg { width: 18px; height: 18px; }
+
+.temp-pw { font-size: 1.05rem; letter-spacing: .06em; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; user-select: all; }
