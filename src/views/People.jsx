@@ -12,6 +12,7 @@ import GroupSheet from './GroupSheet';
 import { firstTeaching } from '../lib/teaching';
 import { recordUpdate } from '../lib/undo';
 import { Sheet } from './common';
+import { ContactsSheet } from './Bulk';
 
 const FILTERS = [
   ['All', 'Everyone', () => true],
@@ -40,6 +41,7 @@ export default function People({ D, idx, latest, perm, openPerson, createRoll, r
   const [group, setGroup] = useState(null);
   const [saved, setSaved] = useState('');
   const [fill, setFill] = useState(false);
+  const [contacts, setContacts] = useState(false);
   const sem = semesterOf(todayIso());
   const leaders = D.people.filter((p) => ['Leader', 'Senior Leader'].includes(p.category) && !p.archived);
   const hq = perm.hqView; // HQ sees leaders, members and informal members
@@ -105,6 +107,7 @@ export default function People({ D, idx, latest, perm, openPerson, createRoll, r
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {perm.mark && <button className="btn ghost" onClick={() => setFill(true)}><Icon.book width="18" height="18" /> Fill from attendance</button>}
+          <button className="btn ghost" onClick={() => setContacts(true)}>Contacts</button>
           {perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Register someone</button>}
         </div>
       </div>
@@ -159,6 +162,7 @@ export default function People({ D, idx, latest, perm, openPerson, createRoll, r
       <p className="muted tiny">{list.length} shown · numbers count this list from 1. Group changes and responsible persons keep their history (open a person’s card to see it).</p>
       {saved && <div className="toast">{saved}</div>}
 
+      {contacts && <ContactsSheet D={D} perm={perm} onClose={() => setContacts(false)} />}
       {fill && <FirstTeachingSheet D={D} idx={idx} onClose={() => setFill(false)} onDone={(close = true) => { if (close) setFill(false); reload(); }} setError={setError} />}
       {adding && <NewPersonSheet D={D} defaultSunday={latest} createRoll={createRoll} setError={setError} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
       {panel && <ProfileForm key={panel.id} person={panel} people={D.people} canEdit={perm.mark} setError={setError}

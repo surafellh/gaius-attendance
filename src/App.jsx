@@ -4,6 +4,7 @@ import { latestSunday, todayIso, semesterOf, semesterStart, etLabel } from './li
 import { indexAttendance, activeOn, weekSummary } from './lib/stats';
 import { can, roleName, setRoleNames, setRoles } from './lib/roles';
 import { HelpButton } from './views/Help';
+import Bulk from './views/Bulk';
 import Dashboard from './views/Dashboard';
 import Attendance from './views/Attendance';
 import FollowUp from './views/FollowUp';
@@ -82,7 +83,7 @@ function sectionsFor(perm, center) {
   return [
     ['home', 'Home', Icon.home, [['home', 'Dashboard']]],
     ['att', 'Attendance', Icon.check, [['attendance', 'Sunday sheet'], ...(perm.hqView ? [] : [['calls', 'Calls']])].filter(keep)],
-    ['people', 'People', Icon.people, [['people', 'Everyone'], ...(perm.profiles ? [['leadership', 'Leadership']] : []), ['roadmap', 'Roadmap']].filter(keep)],
+    ['people', 'People', Icon.people, [['people', 'Everyone'], ...(perm.profiles ? [['leadership', 'Leadership']] : []), ['roadmap', 'Roadmap'], ...(perm.mark ? [['bulk', 'Bulk upload']] : [])].filter(keep)],
     ['plans', 'Plans', Icon.cal, [['calendar', 'Calendar'], ['plans', 'Plans & budget'], ['meeting', 'Meetings'], ...(perm.studio ? [['departments', 'Departments']] : [])].filter(keep)],
     ...(perm.finance && on('finance') ? [['finance', 'Finance', Icon.card, [['finance', 'Admin & finance']]]] : []),
   ].filter((g) => g[3].length);
@@ -387,6 +388,7 @@ function Main({ profile: realProfile }) {
             {tab2 === 'attendance' && <Attendance {...ctx} />}
             {tab2 === 'calls' && <FollowUp {...ctx} />}
             {tab2 === 'people' && <People {...ctx} />}
+            {tab2 === 'bulk' && <Bulk {...ctx} />}
             {tab2 === 'departments' && <Departments {...ctx} />}
             {tab2 === 'users' && <Admin ctx={ctx} R={R} realProfile={realProfile} viewAs={viewAs} setViewAs={pickViewAs} />}
             {tab2 === 'meeting' && <Meeting {...ctx} />}
