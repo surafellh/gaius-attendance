@@ -1158,3 +1158,106 @@ p.pad { padding-bottom: 12px; }
 .help-btn svg { width: 18px; height: 18px; }
 
 .temp-pw { font-size: 1.05rem; letter-spacing: .06em; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; user-select: all; }
+
+/* ═══════════ refinement layer (Dec 2026) ═══════════
+   Same layout and lime header. What changes:
+   · type has a scale: body at 500, headings 700, only titles and key numbers at 800
+   · three surface levels: panels are white with a hairline border and no shadow; inner blocks are tinted
+     with no border; only floating layers (sheets, drawers, menus, sticky bars, tooltips) cast a shadow
+   · labels are sentence case, never tracked-out capitals
+   · group colours retuned to sit beside the Gaius lime and stay apart from present green / absent red */
+:root {
+  --c-leader: #2f62c8;
+  --c-senior: #cf5f2b;
+  --c-member: #0f8f6a;
+  --c-active: #d59705;
+  --c-inactive: #c45d8b;
+  --c-newcomer: #6a50d3;
+  --line: #dce4d2;
+  --line-2: #ebf0e4;
+  --shadow: none;
+  --lift: 0 1px 2px rgba(26, 46, 20, .06), 0 12px 32px rgba(26, 46, 20, .14);
+  --r-lg: 16px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+body { font-weight: 500; }
+
+/* type scale (≈1.2): 0.8 · 0.875 · 1 · 1.125 · 1.375 · 1.65 rem */
+.page-title { font-size: 1.65rem; font-weight: 800; letter-spacing: -.025em; line-height: 1.15; }
+.page-sub { font-size: .875rem; line-height: 1.5; max-width: 72ch; margin-top: 4px; }
+.card-title { font-size: 1.02rem; font-weight: 700; letter-spacing: -.01em; }
+.card-sub { font-size: .8rem; line-height: 1.45; }
+.sheet-head h3, .drawer-head h3, .p-head h3 { font-weight: 700; letter-spacing: -.01em; }
+.section-title, .dept-name, .month-name b, .w-main, .tip-head, .prog-date b { font-weight: 700; }
+.kpi-label, .fu-card span, .p-stat span, .strip-cell small, .gtable th, .tbl th, .reg-table th, .kv dt, .form label { font-weight: 600; }
+.pname, .pname-cell .pn, .rank-name, .prog-title, .person-chip, .check { font-weight: 600; }
+.tag, .legend button, .legend span.lg, .chipbtn, .seg button, .subnav button, .link { font-weight: 650; }
+.btn { font-weight: 700; letter-spacing: -.005em; }
+.delta, .rank-pos, .gtable tr.total td, tr.group-row .gstat, .colhead .kind { font-weight: 700; }
+tr.group-row .gname { font-weight: 700; }
+legend, .form-section { font-weight: 700; }
+
+/* labels: sentence case, a touch larger instead of tracked capitals */
+.pf-label, .land-kicker, .form-section, .dl-group, .hq-focus-label, .cal-strip > b, .sem-select, .meet-k,
+.hq-cal .cal-wd, .hq-day-date small, .meet-date small, .cal-chip small, .nc-tag {
+  text-transform: none; letter-spacing: 0;
+}
+.pf-label, .dl-group, .hq-focus-label, .cal-strip > b, .sem-select { font-size: .82rem; font-weight: 650; }
+.land-kicker, .form-section, .meet-k { font-size: .86rem; font-weight: 700; }
+.hq-cal .cal-wd { font-size: .78rem; font-weight: 650; }
+.cal-chip small, .meet-date small, .hq-day-date small { font-size: .66rem; font-weight: 700; }
+.nc-tag { font-size: .64rem; font-weight: 700; }
+
+/* level 1 — panels: white, hairline border, no shadow */
+.card, .kpi, .fu-card, .pcard, .land-card, .sem-select,
+.weekbar .arrow, .weekbar .current, .month-bar .current, .month-bar .arrow, .grid-wrap {
+  box-shadow: none; border: 1px solid var(--line);
+}
+.grid-wrap { border-top: 4px solid var(--lime); }
+.fu-card { border-width: 1px; }
+.fu-card.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.kpi.hero { border-color: var(--ink); }
+.kpi { padding: 14px 15px 15px; gap: 5px; }
+.kpi-val { font-size: 2rem; letter-spacing: -.035em; }
+.kpi-val small { font-weight: 600; }
+.weekbar .arrow:not(:disabled):hover, .month-bar .arrow:hover { background: var(--surface-2); }
+button.kpi:hover, button.fu-card:hover, button.pcard:hover { border-color: #c6d3b8; }
+
+/* level 2 — inner blocks: tinted, no border */
+.p-stat, .land-centers div, .day { border-radius: 12px; }
+
+/* level 3 — floating layers keep a shadow */
+.sheet, .tip, .drawer { box-shadow: var(--lift); }
+.period-float { box-shadow: 0 6px 18px rgba(26, 46, 20, .08); }
+
+/* spacing rhythm */
+@media (min-width: 960px) {
+  main { padding: 22px 16px 28px; }
+  .page { gap: 18px; }
+  .card { padding: 18px 20px; }
+  .card-head { margin-bottom: 14px; }
+}
+
+/* header: same lime, lighter touch */
+.menubar button { font-weight: 700; }
+.mode-toggle { border-width: 1.5px; font-weight: 700; }
+.brand-name { font-weight: 800; }
+.brand-sub { font-weight: 600; }
+
+/* tables read as tables: quieter header text, steady row rhythm */
+.tbl th, .gtable th, .reg-table th { color: var(--muted); font-size: .78rem; letter-spacing: 0; }
+.tbl td, .gtable td { line-height: 1.4; }
+table.att .colhead b { font-weight: 700; }
+
+/* landing: the verse is the one dark block; the rest is calm */
+.land-verse blockquote { font-weight: 600; line-height: 1.5; letter-spacing: -.005em; }
+.land-big { font-weight: 650; }
+.land-card { padding: 24px; }
+.land-tag { font-weight: 550; }
+/* the Sunday picker inside the dashboard panel is an inner block: tinted, no border */
+.dash-bar .weekbar .current, .dash-bar .weekbar .arrow { border: 0; }
+.dash-bar .weekbar .arrow:not(:disabled):hover, .dash-bar .weekbar .current:hover { background: var(--line-2); }
+/* an empty date box shows the browser's mm/dd/yyyy hint: keep it faint so filled dates stand out */
+input[type=date][value=""]::-webkit-datetime-edit { color: var(--faint); }
+input[type=date][value=""]:focus::-webkit-datetime-edit { color: var(--text); }
