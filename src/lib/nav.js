@@ -3,7 +3,7 @@
 import { featureOn } from './config';
 
 const P = (key, label, desc, subs) => ({ key, label, desc, subs: subs?.filter(Boolean) });
-const S = (key, label, desc) => ({ key, label, desc });
+const S = (key, label, desc, tab) => ({ key, label, desc, tab });   // tab = a shorter name in the tab row
 
 // App admin: users, then (admin) every Settings tab, then backup – the same for the center and the HQ side
 export function adminSubs(perm, admin) {
@@ -40,7 +40,7 @@ export function centerTree(perm, center, { admin, alerts = 0, unread = 0 } = {})
     ].filter(keep) },
     { key: 'plans', label: 'Plans', icon: 'cal', pages: [
       P('calendar', 'Calendar', 'Programs, plans, meetings and events by date.', [
-        S('month', 'Month', 'Everything with a date, as a month grid, coloured by department. Red marks two things on one day.'),
+        S('month', 'Month', 'Everything with a date, as a month grid, coloured by department. Red marks two things on one day.', 'Calendar'),
         S('plan', 'Teaching plan', 'The teaching planned for each Sunday, by HQ or by the center.'),
         S('evlist', 'Events', 'The center’s and HQ’s events, month by month.'),
         perm.studio && S('events', 'HQ & our plan', 'HQ’s events next to our own plan, to reconcile them.'),
@@ -65,8 +65,8 @@ export function centerTree(perm, center, { admin, alerts = 0, unread = 0 } = {})
         S('money', 'Money in / out', 'Money that comes in and goes out, by category and department.'),
       ]),
     ] }] : []),
-    ...(on('messages') ? [{ key: 'messages', label: 'Messages', icon: 'mail', badge: unread, pages: [P('messages', 'Messages', 'Messages between the center and HQ.')] }] : []),
-    ...(perm.users || admin ? [{ key: 'admin', label: 'App admin', icon: 'settings', pages: [P('users', 'App admin', 'Accounts, roles and the settings of the app.', adminSubs(perm, admin))] }] : []),
+    ...(on('messages') ? [{ key: 'messages', label: 'Messages', icon: 'mail', header: true, badge: unread, pages: [P('messages', 'Messages', 'Messages between the center and HQ.')] }] : []),
+    ...(perm.users || admin ? [{ key: 'admin', label: 'App admin', icon: 'settings', header: true, pages: [P('users', 'App admin', 'Accounts, roles and the settings of the app.', adminSubs(perm, admin))] }] : []),
   ];
   return sections.filter((s) => s.pages.length);
 }
@@ -84,8 +84,8 @@ export function hqTree(perm, { admin, unread = 0 } = {}) {
       S('teaching', 'Teaching plan', 'The teaching HQ plans for each center and Sunday.'),
     ])] },
     ...(perm.finance ? [{ key: 'finance', label: 'Finance', icon: 'card', pages: [P('finance', 'Finance', 'Each center’s budget and money, in its own currency.')] }] : []),
-    { key: 'messages', label: 'Messages', icon: 'mail', badge: unread, pages: [P('messages', 'Messages', 'Messages between HQ and the centers.')] },
-    ...(admin ? [{ key: 'admin', label: 'App admin', icon: 'settings', pages: [P('users', 'App admin', 'Accounts, roles and the settings of the app.', adminSubs(perm, admin))] }] : []),
+    { key: 'messages', label: 'Messages', icon: 'mail', header: true, badge: unread, pages: [P('messages', 'Messages', 'Messages between HQ and the centers.')] },
+    ...(admin ? [{ key: 'admin', label: 'App admin', icon: 'settings', header: true, pages: [P('users', 'App admin', 'Accounts, roles and the settings of the app.', adminSubs(perm, admin))] }] : []),
   ];
 }
 

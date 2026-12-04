@@ -4,7 +4,7 @@
 
 export const START = [
   'Sign in with your email and password. New here? On the first page tap Sign up, choose your center, and wait for your coordinator to approve you.',
-  'The menu is on the left: every section, its pages and their tabs, one under the other. On a phone tap ☰ (top left) for the same menu; the bar at the bottom has the main sections.',
+  'The sections (Home, Attendance, People, Plans, Finance) are across the top – at the bottom on a phone. Under them, one row shows every page and tab of that section, grouped by page; on a phone slide the row sideways. Messages (✉) and App admin (⚙) are icons at the top right.',
   'Every page works the same way: what you are looking at (period, month, filters, search) is on the left; what you can do (download, upload, add, register) is on the right, with the main action last. On a phone the other actions are under More.',
   'Changes save as you go, except the Sunday sheet, which has a Save button. Undo (↶) at the top takes back your last change; redo (↷) puts it back.',
   'Simple shows the main things. Studio (the layers button) shows every column and detail.',

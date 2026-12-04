@@ -309,23 +309,22 @@ function Main({ profile: realProfile }) {
       </div>
     </div>
   );
-  const centerPick = perm.switchCenter && R.centers.length > 1 ? (
-    <label className="pane-field">Center
-      <select className="center-switch" value={centerId} onChange={(e) => switchCenter(Number(e.target.value))}>
-        {R.centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>
-    </label>
-  ) : null;
   const sideSwitch = perm.both && !viewAs ? <button className="btn ghost wide" onClick={() => setSide('hq')}><Icon.layers width="18" height="18" /> Switch to the HQ side</button> : null;
   const tools = (
     <>
+      {perm.switchCenter && R.centers.length > 1 && (
+        <select className="center-switch" value={centerId} onChange={(e) => switchCenter(Number(e.target.value))} aria-label="Center">
+          {R.centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      )}
+      {perm.both && !viewAs && <button className="side-switch light" onClick={() => setSide('hq')} title="Switch to the HQ side: every center at once"><Icon.layers /><span className="desk-only">HQ side</span></button>}
       {perm.edit && (
         <span className="undo-group">
           <button className="top-icon" disabled={!U.canUndo || U.busy} onClick={() => doUndo(undo, 'Undone')} title={U.canUndo ? `Undo: ${U.undoLabel} (Ctrl+Z)` : 'Nothing to undo'} aria-label="Undo"><Icon.undo /></button>
           <button className="top-icon" disabled={!U.canRedo || U.busy} onClick={() => doUndo(redo, 'Redone')} title={U.canRedo ? `Redo: ${U.redoLabel} (Ctrl+Y)` : 'Nothing to redo'} aria-label="Redo"><Icon.redo /></button>
         </span>
       )}
-      {featureOn(D.center, 'messages') && <button className={`top-icon hide-phone ${tab2 === 'messages' ? 'on' : ''}`} onClick={() => goTab('messages')} aria-label="Messages" title="Messages">
+      {featureOn(D.center, 'messages') && <button className={`top-icon ${tab2 === 'messages' ? 'on' : ''}`} onClick={() => goTab('messages')} aria-label="Messages" title="Messages">
         <Icon.mail />{unread ? <span className="dot-badge">{unread}</span> : null}
       </button>}
       {perm.download && <button className="top-icon hide-phone" onClick={() => setExporting({})} aria-label="Downloads and reports" title="Downloads"><Icon.download /></button>}
@@ -334,6 +333,7 @@ function Main({ profile: realProfile }) {
           <Icon.layers /><span className="desk-only">{perm.studio ? 'Studio' : 'Simple'}</span>
         </button>
       )}
+      {(perm.users || realProfile.role === 'admin') && <button className={`top-icon hide-phone ${tab2 === 'users' ? 'on' : ''}`} onClick={() => goTab('users')} aria-label="App admin: users and access" title="App admin"><Icon.settings /></button>}
       <HelpButton page={tab2} sub={here?.sub?.label} />
       <button className="avatar" onClick={() => setMenu(true)} aria-label="Account and settings">{initials}</button>
     </>
@@ -342,7 +342,6 @@ function Main({ profile: realProfile }) {
   return (
     <div className={`app ${perm.studio ? 'studio' : 'general'}`} data-lang={L('menu')}>
       <Shell tree={tree} page={tab2} sub={sub} onGo={goTab} brand={brand} tools={tools} lang={L(tab2)}
-        paneTop={centerPick} paneFoot={sideSwitch}
         banner={viewAs && (
           <div className="viewas-bar">Viewing as <b>{roleName(viewAs)}</b>{can({ role: viewAs }).hqView ? ' – the HQ view' : ''}. Changes still use your admin rights.
             <button className="btn small" onClick={() => { setViewAs(null); setTab('home'); }}>Exit</button></div>

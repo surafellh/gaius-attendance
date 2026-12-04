@@ -70,7 +70,9 @@ export default function HqApp({ L = () => 'en', myLang, setMyLang, R, today, pro
           <button className="top-icon" disabled={!U.canRedo || U.busy} onClick={() => doUndo(redo, 'Redone')} title={U.canRedo ? `Redo: ${U.redoLabel}` : 'Nothing to redo'} aria-label="Redo"><Icon.redo /></button>
         </span>
       )}
-      <button className={`top-icon hide-phone ${tab === 'messages' ? 'on' : ''}`} onClick={() => go('messages')} aria-label="Messages" title="Messages"><Icon.mail />{unread ? <span className="dot-badge">{unread}</span> : null}</button>
+      {onCenterSide && <button className="side-switch" onClick={onCenterSide} title="Switch to the center side (Gerji, Mekanisa… as the center sees it)"><Icon.layers /><span className="desk-only">Center side</span></button>}
+      <button className={`top-icon ${tab === 'messages' ? 'on' : ''}`} onClick={() => go('messages')} aria-label="Messages" title="Messages"><Icon.mail />{unread ? <span className="dot-badge">{unread}</span> : null}</button>
+      {realProfile.role === 'admin' && <button className={`top-icon hide-phone ${tab === 'users' ? 'on' : ''}`} onClick={() => go('users')} aria-label="App admin" title="App admin"><Icon.settings /></button>}
       <HelpButton page={tab === 'users' ? 'users' : `hq-${tab}`} sub={here?.sub?.label} hq />
       <button className="avatar" onClick={() => setMenu(true)} aria-label="Account">{initials}</button>
     </>
@@ -90,7 +92,7 @@ export default function HqApp({ L = () => 'en', myLang, setMyLang, R, today, pro
 
   return (
     <div className="app hq" data-lang={L('menu')}>
-      <Shell hq tree={tree} page={tab} sub={sub} onGo={go} brand={brand} tools={tools} paneFoot={sideSwitch} intro={!centerOpen}
+      <Shell hq tree={tree} page={tab} sub={sub} onGo={go} brand={brand} tools={tools} intro={!centerOpen}
         lang={centerOpen ? L('home') : tab === 'users' ? L('users') : L(`hq-${tab}`)}
         banner={viewAs && <div className="viewas-bar">Viewing as <b>{roleName(viewAs)}</b>. Changes still use your admin rights. <button className="btn small" onClick={() => setViewAs(null)}>Exit</button></div>}
         overlays={<>

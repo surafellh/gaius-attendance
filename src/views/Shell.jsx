@@ -1,129 +1,79 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './common';
 import { locate } from '../lib/nav';
 
 /* The frame of every screen, center side and HQ side alike:
-   · left pane (desktop) / ☰ drawer (phone): sections → pages → tabs, all visible as one tree
-   · top bar: only tools that work everywhere (undo, messages, downloads, help, account)
-   · the page title says where you are (Page › Tab) with one line about it
-   · phone: a bottom bar for the main sections, and ☰ for everything */
+   · top bar: the sections (Home, Attendance, People, Plans, Finance…) and the tools that work everywhere
+   · one tab row under it with every page and tab of the open section, grouped by page – nothing hides inside a page
+   · phones: the sections in the bottom bar; the tab row scrolls sideways
+   · each page title says where you are (Page › Tab) with one line about it */
 
-const MENU = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-);
-
-function Tree({ tree, page, sub, onGo }) {
-  const here = locate(tree, page, sub);
-  return (
-    <nav className="tree" aria-label="Menu">
-      {tree.map((s) => {
-        const Ico = Icon[s.icon] || Icon.grid;
-        const single = s.pages.length === 1;
-        const active = here?.section.key === s.key;
-        const first = s.pages[0];
-        return (
-          <div key={s.key} className={`tree-sec ${active ? 'here' : ''}`}>
-            <button className={`tree-head ${single && active && !first.subs?.length ? 'on' : ''}`} aria-current={single && active ? 'page' : undefined}
-              onClick={() => onGo(first.key, first.subs?.[0]?.key)}>
-              <Ico /><span>{s.label}</span>{s.badge ? <span className="badge">{s.badge}</span> : null}
-            </button>
-            <div className="tree-pages">
-              {s.pages.map((p) => {
-                const on = here?.page.key === p.key;
-                return (
-                  <div key={p.key}>
-                    {!single && (
-                      <button className={`tree-page ${on && !p.subs?.length ? 'on' : ''} ${on ? 'open' : ''}`} aria-current={on && !p.subs?.length ? 'page' : undefined}
-                        onClick={() => onGo(p.key, p.subs?.[0]?.key)}>
-                        <span>{p.label}</span>{p.badge ? <span className="badge">{p.badge}</span> : null}
-                      </button>
-                    )}
-                    {p.subs?.length > 0 && (active || on) && (
-                      <div className={`tree-subs ${single ? 'flat' : ''}`}>
-                        {p.subs.map((t) => {
-                          const tOn = on && here.sub?.key === t.key;
-                          return <button key={t.key} className={`tree-sub ${tOn ? 'on' : ''}`} aria-current={tOn ? 'page' : undefined} onClick={() => onGo(p.key, t.key)}>{t.label}</button>;
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
-    </nav>
-  );
+// the tabs of a section, grouped by page: a page's own tabs, or the page itself
+function tabsOf(section) {
+  return section.pages.map((p) => ({
+    page: p,
+    tabs: p.subs?.length ? p.subs.map((t) => ({ key: t.key, label: t.tab || t.label })) : [{ key: null, label: p.label }],
+  }));
 }
 
-export default function Shell({ hq, tree, page, sub, onGo, brand, paneTop, paneFoot, tools, banner, intro = true, lang, children, overlays }) {
-  const [drawer, setDrawer] = useState(false);
+export default function Shell({ hq, tree, page, sub, onGo, brand, tools, banner, intro = true, lang, children, overlays }) {
   const here = locate(tree, page, sub);
-  const go = (p, s) => { setDrawer(false); onGo(p, s); window.scrollTo(0, 0); };
-  useEffect(() => {
-    if (!drawer) return undefined;
-    const k = (e) => { if (e.key === 'Escape') setDrawer(false); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [drawer]);
-  const bottom = tree.slice(0, 4);
+  const go = (p, s) => { onGo(p, s); window.scrollTo(0, 0); };
+  const row = useRef(null);
+  // on a phone the tab row scrolls sideways: keep the open tab in view
+  useEffect(() => { row.current?.querySelector('button.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [page, sub]);
+  const menu = tree.filter((s) => !s.header);           // Messages and App admin open from the top-bar icons
+  const groups = here ? tabsOf(here.section) : [];
+  const count = groups.reduce((n, g) => n + g.tabs.length, 0);
+  const sectionBtn = (s) => {
+    const Ico = Icon[s.icon] || Icon.grid;
+    const on = here?.section.key === s.key;
+    return (
+      <button key={s.key} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={() => go(s.pages[0].key, s.pages[0].subs?.[0]?.key)}>
+        <Ico />{s.label}{s.badge ? <span className="badge">{s.badge}</span> : null}
+      </button>
+    );
+  };
 
   return (
     <div className={`shell ${hq ? 'hq' : ''}`}>
-      <aside className="pane" aria-label="Menu">
-        <div className="pane-brand">{brand}</div>
-        {paneTop && <div className="pane-top">{paneTop}</div>}
-        <Tree tree={tree} page={page} sub={sub} onGo={go} />
-        {paneFoot && <div className="pane-foot">{paneFoot}</div>}
-      </aside>
-
-      <div className="shell-main">
-        <header className="topbar">
-          <div className="topbar-inner">
-            <button className="top-icon menu-btn" onClick={() => setDrawer(true)} aria-label="Open the menu" aria-expanded={drawer}>{MENU}</button>
-            <div className="top-brand">{brand}</div>
-            <div className="top-actions">{tools}</div>
+      <header className="topbar">
+        <div className="topbar-inner">
+          {brand}
+          <nav className="menubar" aria-label="Sections">{menu.map(sectionBtn)}</nav>
+          <div className="top-actions">{tools}</div>
+        </div>
+      </header>
+      {banner}
+      <nav className="nav" aria-label="Sections">{menu.map(sectionBtn)}</nav>
+      {count > 1 && (
+        <div className="subnav" role="tablist" aria-label={here.section.label}>
+          <div className="subnav-inner" ref={row}>
+            {groups.map((g, gi) => (
+              <span key={g.page.key} className="tab-group">
+                {gi > 0 && <i className="tab-sep" aria-hidden="true" />}
+                {g.tabs.map((t) => {
+                  const on = here.page.key === g.page.key && (t.key == null || here.sub?.key === t.key);
+                  return (
+                    <button key={t.key || g.page.key} role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => go(g.page.key, t.key || undefined)}>
+                      {t.label}{t.key == null && g.page.badge ? <span className="badge">{g.page.badge}</span> : null}
+                    </button>
+                  );
+                })}
+              </span>
+            ))}
           </div>
-        </header>
-        {banner}
-        <main data-lang={lang}>
-          {intro && here && (
-            <div className="page-intro">
-              <h1 className="page-title">{here.page.label}{here.sub ? <span className="crumb-sub"> › {here.sub.label}</span> : null}</h1>
-              <p className="page-sub">{here.sub?.desc || here.page.desc}</p>
-            </div>
-          )}
-          {children}
-        </main>
-      </div>
-
-      <nav className="bottom-bar" aria-label="Main sections">
-        {bottom.map((s) => {
-          const Ico = Icon[s.icon] || Icon.grid;
-          const on = here?.section.key === s.key;
-          return (
-            <button key={s.key} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={() => go(s.pages[0].key, s.pages[0].subs?.[0]?.key)}>
-              <Ico />{s.label}{s.badge ? <span className="badge">{s.badge}</span> : null}
-            </button>
-          );
-        })}
-        <button onClick={() => setDrawer(true)} className={here && !bottom.includes(here.section) ? 'on' : ''}>{MENU}Menu</button>
-      </nav>
-
-      {drawer && (
-        <div className="drawer-bg" onClick={() => setDrawer(false)}>
-          <aside className="pane drawer" role="dialog" aria-modal="true" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
-            <div className="drawer-head">
-              <div className="pane-brand">{brand}</div>
-              <button className="top-icon" onClick={() => setDrawer(false)} aria-label="Close the menu"><Icon.x /></button>
-            </div>
-            {paneTop && <div className="pane-top">{paneTop}</div>}
-            <Tree tree={tree} page={page} sub={sub} onGo={go} />
-            {paneFoot && <div className="pane-foot">{paneFoot}</div>}
-          </aside>
         </div>
       )}
+      <main data-lang={lang}>
+        {intro && here && (
+          <div className="page-intro">
+            <h1 className="page-title">{here.page.label}{here.sub ? <span className="crumb-sub"> › {here.sub.label}</span> : null}</h1>
+            <p className="page-sub">{here.sub?.desc || here.page.desc}</p>
+          </div>
+        )}
+        {children}
+      </main>
       {overlays}
     </div>
   );
