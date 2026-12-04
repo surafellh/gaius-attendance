@@ -1,3 +1,4 @@
+import { HelpButton } from './Help';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import Auth from './Auth';
@@ -43,6 +44,7 @@ export default function Landing({ lang = 'en', setLang }) {
             {setLang && <div className="seg land-lang" data-notr><button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button><button className={lang === 'am' ? 'on' : ''} onClick={() => setLang('am')}>አማ</button></div>}
             <button className="btn ghost small land-btn" onClick={() => setAuth('in')}>Sign in</button>
             <button className="btn small land-btn dark" onClick={() => setAuth('up')}>Sign up</button>
+            <HelpButton page="start" light />
           </div>
         </div>
       </header>
