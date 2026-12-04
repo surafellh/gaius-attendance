@@ -232,19 +232,21 @@ export function tableText(sh) {
   return rows.map((r) => r.map((v) => String(v ?? '').replace(/\t|\n/g, ' ')).join('\t')).join('\n');
 }
 
-/* time with Gaius: from the first Sunday if we have it, otherwise from the "Years of stay (Apr 2026 list)" note,
-   moved forward to today so it never goes stale */
-const STAY_RE = /Years of stay \(Apr 2026 list\):\s*([^\n;]+)/i;
+/* time with Gaius: from the first Sunday if we have it, otherwise from a "Years of stay (Apr 2026 list): 1 1/2 years" note,
+   moved forward from the month the list was made to today so it never goes stale */
+const STAY_RE = /Years of stay \(([A-Za-z]{3})[a-z]* (\d{4}) list\):\s*([^\n;]+)/i;
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 export function stayMonths(p, today = new Date()) {
   const now = today.getFullYear() * 12 + today.getMonth() + today.getDate() / 31;
   const m = (p.notes || '').match(STAY_RE);
   let fromNote = null;
   if (m) {
-    const t = m[1].toLowerCase().replace('½', ' 1/2');
+    const listAt = Number(m[2]) * 12 + Math.max(0, MON.indexOf(m[1].toLowerCase())) + 15 / 31;   // mid-month of the list
+    const t = m[3].toLowerCase().replace('½', ' 1/2');
     const num = (x) => x.split(/\s+/).reduce((n, w) => n + (w.includes('/') ? Number(w.split('/')[0]) / Number(w.split('/')[1]) : Number(w) || 0), 0);
     const y = t.match(/([\d\s/]+)\s*y/), mo = t.match(/([\d\s/]+)\s*mo/), wk = t.match(/([\d\s/]+)\s*w/);
     const months = y ? num(y[1].trim()) * 12 : mo ? num(mo[1].trim()) : wk ? num(wk[1].trim()) / 4.3 : null;
-    if (months != null) fromNote = months + (now - (2026 * 12 + 3 + 15 / 31)); // list was made mid-April 2026
+    if (months != null) fromNote = months + (now - listAt);
   }
   const j = p.week_joined ? new Date(p.week_joined + 'T00:00:00') : null;
   const fromJoin = j ? now - (j.getFullYear() * 12 + j.getMonth() + j.getDate() / 31) : null;
