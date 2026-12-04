@@ -59,12 +59,7 @@ export default function HqOverview({ R, C, today, period, setPeriod, openCenter,
 
   return (
     <div className="page hq-page">
-      <div className="hq-hello">
-        <div>
-          <h1 className="page-title">The ministry today</h1>
-          <p className="page-sub">{R.centers.length} centers · last Sunday recorded {lastAll ? etLabel(lastAll, true) : '–'}. Leaders, members and informal members by name; totals count everyone.</p>
-        </div>
-      </div>
+      <p className="small muted" style={{ marginTop: -6 }}>{R.centers.length} centers · last Sunday recorded {lastAll ? etLabel(lastAll, true) : '–'}. Leaders, members and informal members by name; totals count everyone.</p>
 
       {slot('kpis', <section className="kpis hq-kpis" aria-label="All centers, last Sunday">
         <div className="kpi hero"><span className="kpi-label">Total present</span><span className="kpi-val">{sum('present')}</span><span className="kpi-foot"><Delta d={recorded.length ? sum('present') - prevTotal : null} /> vs the Sunday before · all centers</span></div>

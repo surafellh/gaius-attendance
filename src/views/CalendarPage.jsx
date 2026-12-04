@@ -1,3 +1,4 @@
+import { Toolbar } from './Shell';
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, fmtGreg, monthOf, addMonths, monthLabel, monthRange, ET_MONTHS, ET_MONTHS_AM, toEthiopian, addDays, weekdayOf,
@@ -36,17 +37,10 @@ export function clashes(ev, events, { progBy, meetingWd, planFor }) {
 }
 
 export default function CalendarPage(props) {
-  const [tab0, setTab] = useState('month');
-  const tabs = [['month', 'Month'], ['plan', 'Teaching plan'], ['evlist', 'Events'], ...(props.perm.studio ? [['events', 'HQ & our plan']] : [])];
-  const tab = tabs.some(([k]) => k === tab0) ? tab0 : 'month';
+  const tabs = ['month', 'plan', 'evlist', ...(props.perm.studio ? ['events'] : [])];
+  const tab = tabs.includes(props.sub) ? props.sub : 'month';   // chosen in the menu
   return (
     <div className="page">
-      <div className="page-head">
-        <div><h1 className="page-title">Calendar</h1><p className="page-sub">{props.perm.hqView ? 'Sunday programs, events and the planned dates of each department.' : 'Sunday programs, events and every department plan, colour-coded by department.'}</p></div>
-        <div className="seg">
-          {tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
-        </div>
-      </div>
       {tab === 'month' ? <CalendarMonth {...props} /> : tab === 'events' ? <Reconcile {...props} /> : tab === 'evlist' ? <Events {...props} /> : <TeachingPlan {...props} />}
     </div>
   );
@@ -108,18 +102,19 @@ function Events({ D, latest, today, perm, progBy, reload, setError }) {
 
   return (
     <>
-      <div className="month-bar">
-        <button className="arrow" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month"><Icon.left /></button>
-        <div className="current">
-          <span className="w-main">{monthLabel(month)} <span className="am muted" style={{ fontWeight: 600 }}>{ET_MONTHS_AM[month.month]}</span></span>
-          <span className="w-sub">{fmtGreg(from)} – {fmtGreg(to)} · {list.length} event{list.length === 1 ? '' : 's'}</span>
-        </div>
-        <button className="arrow" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month"><Icon.right /></button>
-      </div>
-      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <div className="seg"><button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>Table</button><button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>List &amp; clashes</button></div>
-        {editor && <span className="row"><button className="btn ghost" onClick={() => setPaste(true)}><Icon.book /> Paste a list</button></span>}
-      </div>
+      <Toolbar
+        left={<>
+          <div className="month-bar">
+            <button className="arrow" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month"><Icon.left /></button>
+            <div className="current">
+              <span className="w-main">{monthLabel(month)} <span className="am muted" style={{ fontWeight: 600 }}>{ET_MONTHS_AM[month.month]}</span></span>
+              <span className="w-sub">{fmtGreg(from)} – {fmtGreg(to)} · {list.length} event{list.length === 1 ? '' : 's'}</span>
+            </div>
+            <button className="arrow" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month"><Icon.right /></button>
+          </div>
+          <div className="seg"><button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>Table</button><button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>List &amp; clashes</button></div>
+        </>}
+        actions={[editor && <button key="paste" className="btn ghost" onClick={() => setPaste(true)}><Icon.book width="18" height="18" /> Paste a list</button>]} />
       {view === 'table' && (
         <section className="card flush">
           <Grid canEdit={editor} rows={list} onSave={gridSave} onAdd={gridAdd} onDelete={gridDelete} addLabel="Add event" empty="No events this month."

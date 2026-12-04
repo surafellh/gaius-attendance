@@ -64,7 +64,6 @@ export default function HqFinance({ R, today, period, setPeriod }) {
 
   return (
     <div className="page hq-page">
-      <div className="page-head"><div><h1 className="page-title">Finance</h1><p className="page-sub">Each center’s planned budget and money in and out, in its own currency. Centers record their own entries; this page only reads them.</p></div></div>
       <div className="period-float hq-period static">
         <PeriodPicker value={period} onChange={setPeriod} years={years} />
         <b className="pf-now">{P.label}</b>

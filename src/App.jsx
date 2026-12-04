@@ -4,6 +4,8 @@ import { latestSunday, todayIso, semesterOf, semesterStart, etLabel } from './li
 import { indexAttendance, activeOn, weekSummary } from './lib/stats';
 import { can, roleName, setRoleNames, setRoles } from './lib/roles';
 import { HelpButton } from './views/Help';
+import Shell from './views/Shell';
+import { centerTree, locate } from './lib/nav';
 import Bulk from './views/Bulk';
 import Dashboard from './views/Dashboard';
 import Attendance from './views/Attendance';
@@ -76,19 +78,6 @@ export default function App() {
   return <Main profile={profile} />;
 }
 
-/* The menu: five sections, each with a few tabs. Messages, downloads, undo, studio and app admin sit in the header. */
-function sectionsFor(perm, center) {
-  const on = (k) => featureOn(center, k);
-  const keep = ([k]) => on(k);
-  return [
-    ['home', 'Home', Icon.home, [['home', 'Dashboard']]],
-    ['att', 'Attendance', Icon.check, [['attendance', 'Sunday sheet'], ...(perm.hqView ? [] : [['calls', 'Calls']])].filter(keep)],
-    ['people', 'People', Icon.people, [['people', 'Everyone'], ...(perm.profiles ? [['leadership', 'Leadership']] : []), ['roadmap', 'Roadmap'], ...(perm.mark ? [['bulk', 'Bulk upload']] : [])].filter(keep)],
-    ['plans', 'Plans', Icon.cal, [['calendar', 'Calendar'], ['plans', 'Plans & budget'], ['meeting', 'Meetings'], ...(perm.studio ? [['departments', 'Departments']] : [])].filter(keep)],
-    ...(perm.finance && on('finance') ? [['finance', 'Finance', Icon.card, [['finance', 'Admin & finance']]]] : []),
-  ].filter((g) => g[3].length);
-}
-const HEADER_TABS = ['messages', 'users'];
 const VIEW_KEY = 'gaius-studio';
 const SIDE_KEY = 'gaius-side';
 
@@ -102,6 +91,7 @@ function Main({ profile: realProfile }) {
   const [side, setSideState] = useState(() => { const d = realProfile.role === 'admin' ? 'hq' : 'center'; try { return localStorage.getItem(SIDE_KEY) || d; } catch { return d; } });
   const setSide = (v) => { setSideState(v); try { localStorage.setItem(SIDE_KEY, v); } catch { /* private mode */ } window.scrollTo(0, 0); };
   const [tab, setTab] = useState(() => { const p = loadPrefs(); applyPrefs(p); return p.start || 'home'; });
+  const [subs, setSubs] = useState({});                // the tab open on each page (from the menu tree)
   const [menu, setMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -293,17 +283,16 @@ function Main({ profile: realProfile }) {
       && idx.byPerson[r.person_id]?.[idx.held[idx.held.indexOf(latest) - 1]]?.status === 'Present').length;
   }, [idx, latest, personBy]);
 
-  const groups = sectionsFor(perm, D.center);
-  const allTabs = groups.flatMap((g) => g[3].map(([k]) => k));
-  const shownTab = allTabs.includes(tab) || HEADER_TABS.includes(tab) ? tab : groups[0][3][0][0];
-  const cur = HEADER_TABS.includes(shownTab) ? null : groups.find((g) => g[3].some(([k]) => k === shownTab));
   const unread = (D.messages || []).filter((m) => (perm.switchCenter ? !m.from_hq : m.from_hq) && !(D.reads || []).some((x) => x.message_id === m.id)).length;
-  const lastTab = useMemo(() => ({}), []);
-  const goTab = (k) => { const g = groups.find((x) => x[3].some(([t]) => t === k)); if (g) lastTab[g[0]] = k; setTab(k); window.scrollTo(0, 0); };
+  const tree = centerTree(perm, D.center, { admin: realProfile.role === 'admin', alerts, unread });
+  const shownTab = locate(tree, tab) ? tab : tree[0].pages[0].key;
+  const here = locate(tree, shownTab, subs[shownTab]);
+  const goTab = (k, s) => { if (s) setSubs((m) => ({ ...m, [k]: s })); setTab(k); window.scrollTo(0, 0); };
   const initials = (realProfile.full_name || realProfile.email || '?').trim()[0].toUpperCase();
   const switchCenter = (id) => { setCenterId(id); setWeek(null); setPersonId(null); };
   const setMode = (v) => { setStudio(v); try { localStorage.setItem(VIEW_KEY, v ? '1' : ''); } catch { /* private mode */ } };
   const tab2 = shownTab;
+  const sub = here?.sub?.key;
   const pickViewAs = (r) => { setViewAs(r); setTab('home'); };
 
   if (perm.hqSide) {
@@ -311,76 +300,65 @@ function Main({ profile: realProfile }) {
       onCenterSide={perm.both && !viewAs ? () => setSide('center') : null} viewAs={viewAs} setViewAs={pickViewAs} studio={studio} setMode={setMode} />;
   }
 
+  const brand = (
+    <div className="brand">
+      <Logo site={R.site} />
+      <div>
+        <div className="brand-name">Gaius {D.center?.name || ''}</div>
+        <div className="brand-sub">{D.center?.name_am ? <span className="am">{D.center.name_am} · </span> : null}{profile.title && !viewAs ? profile.title : roleName(profile.role)}</div>
+      </div>
+    </div>
+  );
+  const centerPick = perm.switchCenter && R.centers.length > 1 ? (
+    <label className="pane-field">Center
+      <select className="center-switch" value={centerId} onChange={(e) => switchCenter(Number(e.target.value))}>
+        {R.centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    </label>
+  ) : null;
+  const sideSwitch = perm.both && !viewAs ? <button className="btn ghost wide" onClick={() => setSide('hq')}><Icon.layers width="18" height="18" /> Switch to the HQ side</button> : null;
+  const tools = (
+    <>
+      {perm.edit && (
+        <span className="undo-group">
+          <button className="top-icon" disabled={!U.canUndo || U.busy} onClick={() => doUndo(undo, 'Undone')} title={U.canUndo ? `Undo: ${U.undoLabel} (Ctrl+Z)` : 'Nothing to undo'} aria-label="Undo"><Icon.undo /></button>
+          <button className="top-icon" disabled={!U.canRedo || U.busy} onClick={() => doUndo(redo, 'Redone')} title={U.canRedo ? `Redo: ${U.redoLabel} (Ctrl+Y)` : 'Nothing to redo'} aria-label="Redo"><Icon.redo /></button>
+        </span>
+      )}
+      {featureOn(D.center, 'messages') && <button className={`top-icon hide-phone ${tab2 === 'messages' ? 'on' : ''}`} onClick={() => goTab('messages')} aria-label="Messages" title="Messages">
+        <Icon.mail />{unread ? <span className="dot-badge">{unread}</span> : null}
+      </button>}
+      {perm.download && <button className="top-icon hide-phone" onClick={() => setExporting({})} aria-label="Downloads and reports" title="Downloads"><Icon.download /></button>}
+      {perm.canStudio && (
+        <button className={`mode-toggle ${perm.studio ? 'on' : ''}`} onClick={() => setMode(!studio)} title={perm.studio ? 'Studio mode: every detail. Tap for the simple view.' : 'Simple view. Tap for Studio mode (every detail).'} aria-pressed={perm.studio}>
+          <Icon.layers /><span className="desk-only">{perm.studio ? 'Studio' : 'Simple'}</span>
+        </button>
+      )}
+      <HelpButton page={tab2} sub={here?.sub?.label} />
+      <button className="avatar" onClick={() => setMenu(true)} aria-label="Account and settings">{initials}</button>
+    </>
+  );
+
   return (
     <div className={`app ${perm.studio ? 'studio' : 'general'}`} data-lang={L('menu')}>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <Logo site={R.site} />
-            <div>
-              <div className="brand-name">Gaius {D.center?.name || ''}</div>
-              <div className="brand-sub">{D.center?.name_am ? <span className="am">{D.center.name_am} · </span> : null}{profile.title && !viewAs ? profile.title : roleName(profile.role)}</div>
-            </div>
-          </div>
-          <nav className="menubar" aria-label="Sections">
-            {groups.map(([k, l, Ico, tabs]) => (
-              <button key={k} className={cur?.[0] === k ? 'on' : ''} aria-current={cur?.[0] === k ? 'page' : undefined} onClick={() => goTab(lastTab[k] || tabs[0][0])}>
-                <Ico />{l}{k === 'att' && alerts && !perm.hqView ? <span className="badge">{alerts}</span> : null}
-              </button>
-            ))}
-          </nav>
-          <div className="top-actions">
-            {perm.switchCenter && R.centers.length > 1 && (
-              <select className="center-switch" value={centerId} onChange={(e) => switchCenter(Number(e.target.value))} aria-label="Center">
-                {R.centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            )}
-            {perm.both && !viewAs && <button className="side-switch light" onClick={() => setSide('hq')} title="Switch to the HQ side: every center at once"><Icon.layers /><span className="desk-only">HQ side</span></button>}
-            {perm.edit && (
-              <span className="undo-group">
-                <button className="top-icon" disabled={!U.canUndo || U.busy} onClick={() => doUndo(undo, 'Undone')} title={U.canUndo ? `Undo: ${U.undoLabel} (Ctrl+Z)` : 'Nothing to undo'} aria-label="Undo"><Icon.undo /></button>
-                <button className="top-icon" disabled={!U.canRedo || U.busy} onClick={() => doUndo(redo, 'Redone')} title={U.canRedo ? `Redo: ${U.redoLabel} (Ctrl+Y)` : 'Nothing to redo'} aria-label="Redo"><Icon.redo /></button>
-              </span>
-            )}
-            {featureOn(D.center, 'messages') && <button className={`top-icon ${tab2 === 'messages' ? 'on' : ''}`} onClick={() => goTab('messages')} aria-label="Messages" title="Messages">
-              <Icon.mail />{unread ? <span className="dot-badge">{unread}</span> : null}
-            </button>}
-            {perm.download && <button className="top-icon hide-phone" onClick={() => setExporting({})} aria-label="Downloads and reports" title="Downloads"><Icon.download /></button>}
-            {perm.canStudio && (
-              <button className={`mode-toggle ${perm.studio ? 'on' : ''}`} onClick={() => setMode(!studio)} title={perm.studio ? 'Studio mode: every detail. Tap for the simple view.' : 'Simple view. Tap for Studio mode (every detail).'} aria-pressed={perm.studio}>
-                <Icon.layers /><span className="desk-only">{perm.studio ? 'Studio' : 'Simple'}</span>
-              </button>
-            )}
-            {(perm.users || realProfile.role === 'admin') && <button className={`top-icon hide-phone ${tab2 === 'users' ? 'on' : ''}`} onClick={() => goTab('users')} aria-label="App admin: users and access" title="App admin"><Icon.settings /></button>}
-            <HelpButton page={tab2} />
-            <button className="avatar" onClick={() => setMenu(true)} aria-label="Account and settings">{initials}</button>
-          </div>
-        </div>
-      </header>
-      {viewAs && (
-        <div className="viewas-bar">Viewing as <b>{roleName(viewAs)}</b>{can({ role: viewAs }).hqView ? ' – the HQ view' : ''}. Changes still use your admin rights.
-          <button className="btn small" onClick={() => { setViewAs(null); setTab('home'); }}>Exit</button></div>
-      )}
-      <nav className="nav" aria-label="Sections">
-        {groups.map(([k, l, Ico, tabs]) => (
-          <button key={k} className={cur?.[0] === k ? 'on' : ''} aria-current={cur?.[0] === k ? 'page' : undefined} onClick={() => goTab(lastTab[k] || tabs[0][0])}>
-            <Ico />{l}{k === 'att' && alerts && !perm.hqView ? <span className="badge">{alerts}</span> : null}
-          </button>
-        ))}
-      </nav>
-      {cur && cur[3].length > 1 && (
-        <div className="subnav" role="tablist" aria-label={cur[1]}>
-          <div className="subnav-inner">
-            {cur[3].map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab2 === k} className={tab2 === k ? 'on' : ''} onClick={() => goTab(k)}>
-                {l}{k === 'calls' && alerts ? <span className="badge">{alerts}</span> : null}
-              </button>
-            ))}
-            
-          </div>
-        </div>
-      )}
-      <main data-lang={L(tab2)}>
+      <Shell tree={tree} page={tab2} sub={sub} onGo={goTab} brand={brand} tools={tools} lang={L(tab2)}
+        paneTop={centerPick} paneFoot={sideSwitch}
+        banner={viewAs && (
+          <div className="viewas-bar">Viewing as <b>{roleName(viewAs)}</b>{can({ role: viewAs }).hqView ? ' – the HQ view' : ''}. Changes still use your admin rights.
+            <button className="btn small" onClick={() => { setViewAs(null); setTab('home'); }}>Exit</button></div>
+        )}
+        overlays={<>
+          {toast && <div className="toast">{toast}</div>}
+          {exporting && perm.download && <ExportSheet ctx={ctx} initial={exporting} onClose={() => setExporting(null)} />}
+          {personId && personBy[personId] && <PersonSheet {...ctx} person={personBy[personId]} onClose={() => setPersonId(null)} />}
+          {menu && (
+            <Sheet title="Account" onClose={() => setMenu(false)}>
+              <AccountPanel profile={realProfile} perm={perm} studio={studio} setMode={setMode} onExport={perm.download ? () => { setMenu(false); setExporting({}); } : null} go={(k) => { setMenu(false); goTab(k); }} />
+              <MyLanguage myLang={myLang} setMyLang={setMyLang} ministry={R.config?.language} />
+              {sideSwitch && <div style={{ marginTop: 10 }}>{sideSwitch}</div>}
+            </Sheet>
+          )}
+        </>}>
         {error && <div className="banner err" style={{ marginBottom: 12 }}>{error} <button className="link small" onClick={() => setError('')}>Dismiss</button></div>}
         {loading ? <div className="center muted">Loading Gaius {D.center?.name || ''}…</div> : (
           <>
@@ -390,13 +368,13 @@ function Main({ profile: realProfile }) {
             {tab2 === 'people' && <People {...ctx} />}
             {tab2 === 'bulk' && <Bulk {...ctx} />}
             {tab2 === 'departments' && <Departments {...ctx} />}
-            {tab2 === 'users' && <Admin ctx={ctx} R={R} realProfile={realProfile} viewAs={viewAs} setViewAs={pickViewAs} />}
+            {tab2 === 'users' && <Admin ctx={ctx} R={R} realProfile={realProfile} viewAs={viewAs} setViewAs={pickViewAs} sub={sub} />}
             {tab2 === 'meeting' && <Meeting {...ctx} />}
-            {tab2 === 'calendar' && <CalendarPage {...ctx} />}
+            {tab2 === 'calendar' && <CalendarPage {...ctx} sub={sub} />}
             {tab2 === 'leadership' && <Leadership {...ctx} />}
-            {tab2 === 'plans' && <PlansPage {...ctx} />}
+            {tab2 === 'plans' && <PlansPage {...ctx} sub={sub} />}
             {tab2 === 'messages' && <Messages {...ctx} />}
-            {tab2 === 'finance' && <Finance {...ctx} />}
+            {tab2 === 'finance' && <Finance {...ctx} sub={sub} />}
             {tab2 === 'roadmap' && !D.r4 && <div className="banner err">Linking program topics to the roadmap needs the release 4 SQL to be run in Supabase once.</div>}
             {['messages', 'finance'].includes(tab2) && !D.r3 && <div className="banner err">This page needs the release 3 SQL to be run in Supabase once.</div>}
             {tab2 === 'roadmap' && <Roadmap {...ctx} />}
@@ -404,17 +382,7 @@ function Main({ profile: realProfile }) {
             {['meeting', 'calendar', 'leadership'].includes(tab2) && !D.p2 && <div className="banner err">This part needs the Phase 2 SQL (v3_schema.sql) to be run in Supabase once.</div>}
           </>
         )}
-      </main>
-
-      {toast && <div className="toast">{toast}</div>}
-      {exporting && perm.download && <ExportSheet ctx={ctx} initial={exporting} onClose={() => setExporting(null)} />}
-      {personId && personBy[personId] && <PersonSheet {...ctx} person={personBy[personId]} onClose={() => setPersonId(null)} />}
-      {menu && (
-        <Sheet title="Account" onClose={() => setMenu(false)}>
-          <AccountPanel profile={realProfile} perm={perm} studio={studio} setMode={setMode} onExport={perm.download ? () => { setMenu(false); setExporting({}); } : null} go={(k) => { setMenu(false); goTab(k); }} />
-          <MyLanguage myLang={myLang} setMyLang={setMyLang} ministry={R.config?.language} />
-        </Sheet>
-      )}
+      </Shell>
     </div>
   );
 }

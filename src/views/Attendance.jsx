@@ -1,3 +1,4 @@
+import { Toolbar } from './Shell';
 import { useEffect, useMemo, useState } from 'react';
 import { etLabel, fmtGreg, sundaysOfMonth, monthOf, addMonths, monthLabel, ET_MONTHS_AM, toEthiopian, semesterOf, semesterStart, semesterEnd, semName } from '../lib/ethiopian';
 import { pct, weekSummary } from '../lib/stats';
@@ -22,7 +23,6 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
   const [cal, setCal] = useState(false);
   const [adding, setAdding] = useState(false);
   const [report, setReport] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [pending, setPending] = useState({});           // "personId|sunday" → 'Present' | 'Absent' | null
   const [saving, setSaving] = useState(false);
   const nPending = Object.keys(pending).length;
@@ -94,7 +94,7 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
 
   return (
     <div className="page">
-      <div className="att-top">
+      <Toolbar className="att-top" left={<>
         <div className="month-bar">
           <button className="arrow" disabled={!canPrev} onClick={() => go(-1)} aria-label="Previous month"><Icon.left /></button>
           <button className="current" onClick={() => setCal(true)}>
@@ -103,23 +103,16 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
           </button>
           <button className="arrow" onClick={() => go(1)} aria-label="Next month"><Icon.right /></button>
         </div>
-        <div className="att-tools">
-          <label className="search">
-            <Icon.search /><span className="sr-only">Search</span>
-            <input placeholder="Find a person…" value={q} onChange={(e) => setQ(e.target.value)} />
-          </label>
-          {perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> <span className="desk-only">Register</span></button>}
-          <span className="menu-wrap">
-            <button className="btn ghost" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="More actions"><Icon.more /></button>
-            {menu && (
-              <span className="menu" onMouseLeave={() => setMenu(false)}>
-                {perm.mark && <button onClick={() => { setMenu(false); setReport(true); }}><Icon.book width="18" height="18" /> Paste a program report</button>}
-                <button onClick={() => { setMenu(false); openExport({ kind: 'month', month }); }}><Icon.download width="18" height="18" /> Export this month</button>
-              </span>
-            )}
-          </span>
-        </div>
-      </div>
+        <label className="search">
+          <Icon.search /><span className="sr-only">Search</span>
+          <input placeholder="Find a person…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+      </>}
+        actions={[
+          perm.mark && <button key="paste" className="btn ghost" onClick={() => setReport(true)}><Icon.book width="18" height="18" /> Paste a program report</button>,
+          <button key="exp" className="btn ghost" onClick={() => openExport({ kind: 'month', month })}><Icon.download width="18" height="18" /> Export this month</button>,
+        ]}
+        primary={perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Register</button>} />
 
       {hq && <FollowCards idx={idx} latest={latest} personBy={personBy} openPerson={openPerson} />}
       <div className="att-card">

@@ -6,6 +6,7 @@ import { bestMatch } from '../lib/names';
 import { SHORT } from '../lib/stats';
 import { Icon, Sheet } from './common';
 import * as B from '../lib/bulk';
+import { Toolbar } from './Shell';
 
 /* Bulk upload: many people at once from one Excel sheet. Each card downloads a template, takes the filled sheet back,
    shows what will happen row by row, and only then saves. */
@@ -185,20 +186,14 @@ export default function Bulk({ D, perm, createRoll, reload, setError, semester }
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Bulk upload</h1>
-          <p className="page-sub">Many people, attendance or programs at once. Download a template, fill it in Excel, upload it here. You see every row before anything is saved.</p>
-        </div>
-      </div>
+      <p className="small muted" style={{ marginTop: -6 }}>Download a template, fill it in Excel, upload it here. You see every row before anything is saved.</p>
       {done && <div className="banner ok" style={{ marginBottom: 12 }}>{done}</div>}
       {dis && <div className="banner" style={{ marginBottom: 12 }}>You can see this page, but only leaders with the mark ability can upload.</div>}
 
-      <Card title="1 · People and profiles" sub="Names and phone numbers, or full profiles. Use it for a new list, or for people who are not yet in the app. A name already in the app is skipped, or only its empty details are filled.">
-        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <button className="btn ghost" onClick={() => download(B.peopleTemplate(), 'Gaius_people_template.xlsx', 'People', B.PEOPLE_HOW)}>Download the people template</button>
-          {fileBtn('Upload the filled people sheet', pickPeople)}
-        </div>
+      <Card title="People and profiles" sub="Names and phone numbers, or full profiles. Use it for a new list, or for people who are not yet in the app. A name already in the app is skipped, or only its empty details are filled.">
+        <Toolbar className="in-card"
+          actions={[<button key="tpl" className="btn ghost" onClick={() => download(B.peopleTemplate(), 'Gaius_people_template.xlsx', 'People', B.PEOPLE_HOW)}><Icon.download width="18" height="18" /> People template</button>]}
+          primary={fileBtn('Upload people', pickPeople)} />
         {pp && (
           <div style={{ marginTop: 12 }}>
             {pp.error ? <div className="banner err">{pp.error}</div> : <>
@@ -221,13 +216,10 @@ export default function Bulk({ D, perm, createRoll, reload, setError, semester }
         )}
       </Card>
 
-      <Card title="2 · Attendance history" sub="One row per person and one column per Sunday. Mark P (present) or A (absent). Use it to load past Sundays, or a whole semester, at once.">
-        <div className="row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
-          {semPick}
-          <button className="btn ghost" onClick={() => download(B.attendanceTemplate(people, sundays), `Gaius_attendance_${sem.replace(/\s+/g, '_')}.xlsx`, 'Attendance', B.ATTENDANCE_HOW)}>
-            Download the attendance template</button>
-          {fileBtn('Upload the filled attendance sheet', pickAttendance)}
-        </div>
+      <Card title="Attendance history" sub="One row per person and one column per Sunday. Mark P (present) or A (absent). Use it to load past Sundays, or a whole semester, at once.">
+        <Toolbar className="in-card" left={semPick}
+          actions={[<button key="tpl" className="btn ghost" onClick={() => download(B.attendanceTemplate(people, sundays), `Gaius_attendance_${sem.replace(/\s+/g, '_')}.xlsx`, 'Attendance', B.ATTENDANCE_HOW)}><Icon.download width="18" height="18" /> Attendance template</button>]}
+          primary={fileBtn('Upload attendance', pickAttendance)} />
         <p className="small muted">The template has every Sunday of {semLabel(sem)} and your current people. Sundays that are not in the sheet are left alone.</p>
         {at && (
           <div style={{ marginTop: 12 }}>
@@ -246,13 +238,10 @@ export default function Bulk({ D, perm, createRoll, reload, setError, semester }
         )}
       </Card>
 
-      <Card title="3 · Programs for the semester" sub="One row per Sunday with its program. Fill the six months at once. The semester plan (activities, budget, responsible) has its own template on the Plans page.">
-        <div className="row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
-          {semPick}
-          <button className="btn ghost" onClick={() => download(B.programsTemplate(sundays), `Gaius_programs_${sem.replace(/\s+/g, '_')}.xlsx`, 'Programs', B.PROGRAM_HOW)}>
-            Download the programs template</button>
-          {fileBtn('Upload the filled programs sheet', pickPrograms)}
-        </div>
+      <Card title="Programs for the semester" sub="One row per Sunday with its program. Fill the six months at once. The semester plan (activities, budget, responsible) has its own template on the Plans page.">
+        <Toolbar className="in-card" left={semPick}
+          actions={[<button key="tpl" className="btn ghost" onClick={() => download(B.programsTemplate(sundays), `Gaius_programs_${sem.replace(/\s+/g, '_')}.xlsx`, 'Programs', B.PROGRAM_HOW)}><Icon.download width="18" height="18" /> Programs template</button>]}
+          primary={fileBtn('Upload programs', pickPrograms)} />
         {pg && (
           <div style={{ marginTop: 12 }}>
             {pg.error ? <div className="banner err">{pg.error}</div> : <>

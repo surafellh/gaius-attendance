@@ -1,3 +1,4 @@
+import { Toolbar } from './Shell';
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, fmtGreg, toEthiopian, sundaysOf, semesterOf, SEMESTERS, semesterStart, semesterEnd, semName, semKey, semNo, semYear, addDays, ET_MONTHS_AM, weekdayOf, pad } from '../lib/ethiopian';
@@ -68,17 +69,16 @@ export default function TeachingPlan({ D, latest, today, perm, progBy, reload, s
 
   return (
     <>
-      <div className="month-bar">
-        <div className="current" style={{ textAlign: 'left' }}>
+      <Toolbar
+        left={<>
           <select className="small-select" value={sem} onChange={(e) => setSem(e.target.value)} aria-label="Semester">{sems.map((s) => <option key={s} value={s}>{semName(s)}</option>)}</select>
-          <span className="w-sub">{fmtGreg(semesterStart(sem))} – {fmtGreg(semesterEnd(sem))} · {rows.length} Sundays · {planned.length ? `${asPlanned} of ${planned.length} planned Sundays taught as planned` : 'nothing planned yet'}</span>
-        </div>
-      </div>
-      <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-        <button className="btn ghost" onClick={() => toExcel(teachingReport(D, sem, progBy, today))}><Icon.download width="18" height="18" /> Excel</button>
-        <button className="btn ghost" onClick={() => toPdf(teachingReport(D, sem, progBy, today))}><Icon.book width="18" height="18" /> PDF</button>
-        {(canHq || canOwn) && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Add a plan</button>}
-      </div>
+          <span className="small muted">{fmtGreg(semesterStart(sem))} – {fmtGreg(semesterEnd(sem))} · {rows.length} Sundays · {planned.length ? `${asPlanned} of ${planned.length} planned Sundays taught as planned` : 'nothing planned yet'}</span>
+        </>}
+        actions={[
+          <button key="xl" className="btn ghost" onClick={() => toExcel(teachingReport(D, sem, progBy, today))}><Icon.download width="18" height="18" /> Excel</button>,
+          <button key="pdf" className="btn ghost" onClick={() => toPdf(teachingReport(D, sem, progBy, today))}><Icon.book width="18" height="18" /> PDF</button>,
+        ]}
+        primary={(canHq || canOwn) && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Add a plan</button>} />
       <section className="card flush">
         <div style={{ overflowX: 'auto' }}>
           <table className="gtable left plan-table">

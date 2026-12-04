@@ -16,12 +16,7 @@ export default function Departments({ D, perm, openPerson, reload, setError, tod
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Departments</h1>
-          <p className="page-sub">Who leads and serves, and how each department’s {semName(sem)} plan is going.</p>
-        </div>
-      </div>
+      <p className="small muted" style={{ marginTop: -6 }}>Plans shown for {semName(sem)}.</p>
       {unassignedLeaders.length > 0 && <div className="banner">Leaders not in a department yet: {unassignedLeaders.map((p) => p.name).join(', ')}.</div>}
       <div className="dept-grid2">
         {D.departments.map((d) => {

@@ -1,3 +1,4 @@
+import { Toolbar } from './Shell';
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, todayIso } from '../lib/ethiopian';
@@ -48,15 +49,8 @@ export default function Roadmap({ D, idx, perm, openPerson, reload, setError }) 
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div><h1 className="page-title">Teaching roadmap</h1><p className="page-sub">Who has gone through which lesson. A lesson counts as taken when someone was present on a Sunday it was taught (from the program report), when it was their first teaching, or when it is ticked here.</p></div>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          {perm.manage && <button className="btn lime" onClick={() => setTopics(true)}><Icon.book /> Choose roadmap teachings</button>}
-          {perm.manage && <button className="btn ghost" onClick={() => setManage(true)}>Lessons ({lessons.length})</button>}
-        </div>
-      </div>
-      {perm.manage && linked === 0 && <div className="banner">No Sunday programs are linked to the roadmap yet. Use <b>Choose roadmap teachings</b> to pick which program topics are roadmap lessons – everyone who was present those Sundays is then counted.</div>}
-      <div className="toolbar row" style={{ flexWrap: 'wrap' }}>
+      <Toolbar
+        left={<>
         <div className="chips">
           {G.map(([k, l, t]) => <button key={k} aria-pressed={groups.includes(k)} className={`chipbtn ${groups.includes(k) ? 'on' : ''}`} onClick={() => flip(k)}>{groups.includes(k) ? '✓ ' : ''}{l} <span className="n">{D.people.filter((p) => !p.archived && t(p)).length}</span></button>)}
           <button className="chipbtn" onClick={() => setGroups(G.map((g) => g[0]))}>Everyone</button>
@@ -66,7 +60,10 @@ export default function Roadmap({ D, idx, perm, openPerson, reload, setError }) 
           <optgroup label="Took it">{lessons.map((l) => <option key={l.id} value={`took:${l.id}`}>Took: {l.name_am || l.name}</option>)}</optgroup>
           <optgroup label="Still needs it">{lessons.map((l) => <option key={l.id} value={`needs:${l.id}`}>Still needs: {l.name_am || l.name}</option>)}</optgroup>
         </select>
-      </div>
+        </>}
+        actions={[perm.manage && <button key="lessons" className="btn ghost" onClick={() => setManage(true)}><Icon.list width="18" height="18" /> Lessons ({lessons.length})</button>]}
+        primary={perm.manage && <button className="btn lime" onClick={() => setTopics(true)}><Icon.book /> Choose roadmap teachings</button>} />
+      {perm.manage && linked === 0 && <div className="banner">No Sunday programs are linked to the roadmap yet. Use <b>Choose roadmap teachings</b> to pick which program topics are roadmap lessons – everyone who was present those Sundays is then counted.</div>}
       <p className="small muted" style={{ margin: 0 }}>{people.length} people · {complete} have taken every lesson</p>
       <div className="sheet-grid">
         <table className="xl road">

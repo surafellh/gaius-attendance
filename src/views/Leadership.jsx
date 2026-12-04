@@ -1,3 +1,4 @@
+import { Toolbar } from './Shell';
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, semesterOf, semesterStart } from '../lib/ethiopian';
@@ -31,13 +32,10 @@ export default function Leadership({ D, idx, latest, today, perm, profile, reloa
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div><h1 className="page-title">Leadership</h1><p className="page-sub">Candidates (members) → potential leaders (in the leadership team) → leaders. Scored on the same areas each time so growth shows over months.</p></div>
-        <div className="row">
-          {perm.manage && <button className="btn ghost" onClick={() => setCrit(true)}>Criteria ({criteria.length})</button>}
-          {perm.manage && <button className="btn lime" onClick={() => setPick(true)}><Icon.plus /> Add someone</button>}
-        </div>
-      </div>
+      <Toolbar
+        left={<span className="small muted">Candidates (members) → potential leaders (in the leadership team) → leaders.</span>}
+        actions={[perm.manage && <button key="crit" className="btn ghost" onClick={() => setCrit(true)}><Icon.list width="18" height="18" /> Criteria ({criteria.length})</button>]}
+        primary={perm.manage && <button className="btn lime" onClick={() => setPick(true)}><Icon.plus /> Add someone</button>} />
       {cards.length === 0 && <div className="card empty">No potential leaders yet. Use “Add someone” to start a member on the leadership path, or change it from a person’s card.</div>}
       {[['potential', 'Potential leaders', 'Already in the leadership team – they count as leaders.'], ['candidate', 'Leadership candidates', 'Members being prepared to join the leadership team.']].map(([st, title, sub]) => {
         const group = cards.filter((c) => stageOf(c.p) === st);

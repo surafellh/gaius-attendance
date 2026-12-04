@@ -1,3 +1,4 @@
+import { Toolbar } from '../views/Shell';
 import { useMemo, useState } from 'react';
 import { etLabel } from '../lib/ethiopian';
 import { pct, ONE, stageOf, STAGE_LABEL } from '../lib/stats';
@@ -29,10 +30,7 @@ export default function HqPeople({ R, C, openPerson, perm }) {
 
   return (
     <div className="page hq-page">
-      <div className="page-head">
-        <div><h1 className="page-title">People</h1><p className="page-sub">Leaders, members and informal members of every center. Roadmap lessons stay with a person when their group changes.</p></div>
-        <div className="seg"><button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>List</button><button className={view === 'roadmap' ? 'on' : ''} onClick={() => setView('roadmap')}>Roadmap</button><button className={view === 'counts' ? 'on' : ''} onClick={() => setView('counts')}>Counts</button></div>
-      </div>
+      <Toolbar left={<div className="seg"><button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>List</button><button className={view === 'roadmap' ? 'on' : ''} onClick={() => setView('roadmap')}>Roadmap</button><button className={view === 'counts' ? 'on' : ''} onClick={() => setView('counts')}>Counts</button></div>} />
 
       {view === 'counts' ? (
         <section className="card flush">

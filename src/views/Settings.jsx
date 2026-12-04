@@ -9,10 +9,8 @@ import Centers from './CentersAdmin';
 import { MinistryLanguage, Translations } from './LangPicker';
 
 /* Settings (admin): change the app without code – what each role can do, the dashboard, columns, downloads, role names */
-export default function Settings({ R, ctx, reload, setError }) {
-  const [tab, setTab] = useState('access');
+export default function Settings({ R, ctx, reload, setError, tab = 'access' }) {   // the tab is chosen in the menu
   const cfg = R.config;
-  const TABS = [['access', 'Roles & access'], ['centers', 'Centers'], ['dashboard', 'Dashboard'], ['people', 'People columns'], ['downloads', 'Downloads'], ['names', 'Role names'], ['other', 'Calendar, finance & lists'], ['language', 'Language · ቋንቋ']];
   if (!cfg.fromDb) return <div className="banner err">Settings are saved in the database, so they need the SQL file <b>run_v8_to_v11.sql</b> to be run in Supabase once (SQL Editor → paste → Run). Until then the app uses its built-in rules.</div>;
 
   async function save(key, value, label) {
@@ -25,7 +23,6 @@ export default function Settings({ R, ctx, reload, setError }) {
   const props = { cfg, save, R, ctx, reload, setError };
   return (
     <div className="settings">
-      <div className="seg wrap" role="tablist" style={{ marginBottom: 12 }}>{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'access' && <Access {...props} />}
       {tab === 'centers' && <Centers {...props} />}
       {tab === 'dashboard' && <Dashboards {...props} />}

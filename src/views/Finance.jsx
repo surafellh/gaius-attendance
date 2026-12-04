@@ -5,6 +5,7 @@ import { money, curOf } from '../lib/config';
 import { deptName, deptColor, semesterItems, itemWhen, birr, curLabel } from '../lib/plans';
 import { toExcel, toPdf } from '../lib/exports';
 import { Icon, PeriodPicker, periodOf } from './common';
+import { Toolbar } from './Shell';
 import Grid from './Grid';
 import { recordUpdate, recordInsert, recordDelete } from '../lib/undo';
 
@@ -23,13 +24,9 @@ const OUT_CATS0 = ['Program', 'Department plan', 'Purchase', 'Transport', 'Tea &
 
 /* Admin & Finance: center information, what the center owns, money in and out */
 export default function Finance(props) {
-  const [tab, setTab] = useState('info');
+  const tab = ['info', 'assets', 'money'].includes(props.sub) ? props.sub : 'info';   // chosen in the menu
   return (
     <div className="page">
-      <div className="page-head">
-        <div><h1 className="page-title">Admin &amp; finance</h1><p className="page-sub">Everything about the center itself: its details, what it owns, and the money that comes in and goes out.</p></div>
-        <div className="seg">{[['info', 'Center'], ['assets', 'Assets'], ['money', 'Money in / out']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
-      </div>
       {tab === 'info' && <CenterInfo {...props} />}
       {tab === 'assets' && <Assets {...props} />}
       {tab === 'money' && <Money {...props} />}
@@ -91,12 +88,13 @@ function Assets({ D, perm, reload, setError }) {
   const rep = { title: `Gaius ${D.center?.name} – assets`, file: `Gaius_${D.center?.name}_assets`, sub: `${list.length} items · ${birr(value)}`,
     sheets: [{ name: 'Assets', head: ['Item', 'Category', 'Qty', 'Condition', 'Where', 'Source', 'Since', 'Value each', 'Notes'], body: list.map((a) => [a.name, a.category || '', a.quantity, a.condition || '', a.location || '', a.source || '', a.acquired_on ? etLabel(a.acquired_on, true) : '', a.value || '', a.notes || '']) }] };
   return (
+    <>
+    <Toolbar left={<span className="small muted">{list.length} items · total value {birr(value)}</span>}
+      actions={[<button key="pdf" className="btn ghost" onClick={() => toPdf(rep)}><Icon.book width="18" height="18" /> PDF</button>]}
+      primary={<button className="btn lime" onClick={() => toExcel(rep)}><Icon.grid width="18" height="18" /> Excel</button>} />
     <section className="card">
       <div className="card-head">
         <div><div className="card-title">What the center owns ({list.length})</div><div className="card-sub">For the property count HQ asks for. Total value {birr(value)}.</div></div>
-        <div className="row">
-          <button className="btn ghost small" onClick={() => toExcel(rep)}>Excel</button><button className="btn ghost small" onClick={() => toPdf(rep)}>PDF</button>
-        </div>
       </div>
       <label className="search" style={{ marginBottom: 10 }}><Icon.search /><input placeholder="Search items…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <Grid canEdit={perm.manage} rows={list} empty="Nothing recorded yet." addLabel="Add item" {...gridOps('assets', () => ({ center_id: D.center?.id || 1 }), (r) => `asset “${r.name}”`, reload, setError)}
@@ -112,6 +110,7 @@ function Assets({ D, perm, reload, setError }) {
           { key: 'notes', label: 'Notes', width: 180 },
         ]} />
     </section>
+    </>
   );
 }
 function Money({ D, today, perm, reload, setError, config }) {
@@ -149,11 +148,9 @@ function Money({ D, today, perm, reload, setError, config }) {
   const years = [...new Set(D.ledger.map((x) => toEthiopian(x.entry_date).year))];
   return (
     <>
-      <div className="period-float static">
-        <PeriodPicker value={period} onChange={setPeriod} years={years} />
-        <b className="pf-now">{P.label}</b>
-        <span className="row" style={{ marginLeft: 'auto' }}><button className="btn ghost small" onClick={() => toExcel(rep)}>Excel</button><button className="btn ghost small" onClick={() => toPdf(rep)}>PDF</button></span>
-      </div>
+      <Toolbar left={<><PeriodPicker value={period} onChange={setPeriod} years={years} /><b className="pf-now">{P.label}</b></>}
+        actions={[<button key="pdf" className="btn ghost" onClick={() => toPdf(rep)}><Icon.book width="18" height="18" /> PDF</button>]}
+        primary={<button className="btn lime" onClick={() => toExcel(rep)}><Icon.grid width="18" height="18" /> Excel</button>} />
       <section className="kpis">
         <div className="kpi hero"><span className="kpi-label">Balance · end of {P.label}</span><span className="kpi-val">{money(balanceAll, cur, '0')}</span><span className="kpi-foot">everything in minus everything out</span></div>
         <div className="kpi"><span className="kpi-label">In</span><span className="kpi-val small-val">{money(inSum, cur, '0')}</span><span className="kpi-foot">{inP.filter((x) => x.direction === 'in').length} entries</span></div>

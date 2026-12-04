@@ -5,6 +5,7 @@ import { deptColor, deptName, birr, monthKeyOf } from '../lib/plans';
 import { tally, itemsIn, resultOf, RESULT_LABEL, scoreClass, deadlineOf } from '../lib/performance';
 import { toExcel, toPdf } from '../lib/exports';
 import { PeriodPicker, periodOf, Icon } from './common';
+import { Toolbar } from './Shell';
 
 /* the achievement of a center's plans: overall, by department, by responsible person, and each activity */
 export default function Performance({ D, today, R, embedded }) {
@@ -46,11 +47,11 @@ export default function Performance({ D, today, R, embedded }) {
 
   return (
     <div className={embedded ? 'perf' : 'perf page'} style={{ gap: 14 }}>
-      <div className="period-float static">
-        <PeriodPicker value={period} onChange={setPeriod} years={years} />
-        <b className="pf-now">{P.label}</b>
-        <span className="row" style={{ marginLeft: 'auto' }}><button className="btn ghost small" onClick={() => toExcel(rep)}>Excel</button><button className="btn ghost small" onClick={() => toPdf(rep)}>PDF</button></span>
-      </div>
+      <Toolbar
+        left={<><PeriodPicker value={period} onChange={setPeriod} years={years} /><b className="pf-now">{P.label}</b>
+          <div className="seg wrap">{[['departments', 'Departments'], ['activities', 'Each activity'], ['responsible', 'Responsible'], ['months', 'Month by month']].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div></>}
+        actions={[<button key="pdf" className="btn ghost" onClick={() => toPdf(rep)}><Icon.book width="18" height="18" /> PDF</button>]}
+        primary={<button className="btn lime" onClick={() => toExcel(rep)}><Icon.grid width="18" height="18" /> Excel</button>} />
       {items.length === 0 ? <div className="card empty">No planned activities in {P.label}.</div> : <>
         <section className="kpis">
           <div className="kpi hero"><span className="kpi-label">Achievement</span><span className="kpi-val">{pct(all.achievement)}</span><span className="kpi-foot">{all.done} of {all.due} activities due so far were done</span></div>
@@ -61,7 +62,6 @@ export default function Performance({ D, today, R, embedded }) {
           <div className="kpi"><span className="kpi-label">Budget</span><span className="kpi-val small-val">{birr(all.budget)}</span><span className="kpi-foot">{spent ? `${birr(spent)} spent` : 'planned'}</span></div>
         </section>
         <div className="legend"><span className="lg"><i className="sw ontime" />On time</span><span className="lg"><i className="sw late" />Late</span><span className="lg"><i className="sw notdone" />Not done</span><span className="lg"><i className="sw upcoming" />Still to come</span></div>
-        <div className="seg wrap">{[['departments', 'Departments'], ['activities', 'Each activity'], ['responsible', 'Responsible'], ['months', 'Month by month']].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div>
 
         {view === 'departments' && (
           <section className="card flush"><div style={{ overflowX: 'auto' }}>

@@ -22,9 +22,6 @@ export default function HqAttendance({ R, C, today, period, setPeriod, openPerso
 
   return (
     <div className="page hq-page">
-      <div className="page-head">
-        <div><h1 className="page-title">Attendance</h1><p className="page-sub">Every center, every Sunday. Follow-up counts leaders, members and informal members only; totals count everyone.</p></div>
-      </div>
 
       <section className="card">
         <div className="card-head"><div><div className="card-title">Follow-up · each center’s latest Sunday</div><div className="card-sub">Tap a number to see who.</div></div></div>

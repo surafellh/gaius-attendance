@@ -24,7 +24,7 @@ function tabsOnScreen(page) {
   return page.tabs.filter((t) => on.some((x) => x === norm(t.label) || x === norm(tr(t.label, 'am'))));
 }
 
-export function HelpButton({ page, hq, light }) {
+export function HelpButton({ page, sub, hq, light }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return undefined;
@@ -35,7 +35,7 @@ export function HelpButton({ page, hq, light }) {
   return (
     <>
       <button className={`top-icon help-btn ${light ? 'light' : ''}`} onClick={() => setOpen(true)} aria-label="Help: how this page works and common questions" title="Help">{ICON}</button>
-      {open && <HelpSheet pageKey={page} side={page === 'start' ? 'start' : hq ? 'hq' : 'center'} onClose={() => setOpen(false)} />}
+      {open && <HelpSheet pageKey={page} subLabel={sub} side={page === 'start' ? 'start' : hq ? 'hq' : 'center'} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -49,13 +49,14 @@ function Answer({ f, open = false }) {
   );
 }
 
-function HelpSheet({ pageKey, side, onClose }) {
+function HelpSheet({ pageKey, subLabel, side, onClose }) {
   const [q, setQ] = useState('');
   const box = useRef(null);
   useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
 
   const page = PAGES.find((p) => p.key === pageKey);
-  const tabs = useMemo(() => tabsOnScreen(page), [page]);
+  // the tab picked in the menu; otherwise whatever tab is selected on screen
+  const tabs = useMemo(() => { const t = page?.tabs?.filter((x) => norm(x.label) === norm(subLabel)); return t?.length ? t : tabsOnScreen(page); }, [page, subLabel]);
   const hits = useMemo(() => searchHelp(q), [q]);
   const here = FAQ.filter((f) => f.p?.includes(pageKey));
   const others = PAGES.filter((p) => p.key !== pageKey && (side === 'start' ? false : p.side === side || p.side === 'both'));

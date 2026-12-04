@@ -4,7 +4,8 @@
 
 export const START = [
   'Sign in with your email and password. New here? On the first page tap Sign up, choose your center, and wait for your coordinator to approve you.',
-  'The menu across the top has the main sections; each has tabs under it. On a phone the sections are at the bottom of the screen.',
+  'The menu is on the left: every section, its pages and their tabs, one under the other. On a phone tap ☰ (top left) for the same menu; the bar at the bottom has the main sections.',
+  'Every page works the same way: what you are looking at (period, month, filters, search) is on the left; what you can do (download, upload, add, register) is on the right, with the main action last. On a phone the other actions are under More.',
   'Changes save as you go, except the Sunday sheet, which has a Save button. Undo (↶) at the top takes back your last change; redo (↷) puts it back.',
   'Simple shows the main things. Studio (the layers button) shows every column and detail.',
   'Language: your round account button at the top right → Language. English, Amharic, or page by page.',
@@ -18,7 +19,7 @@ export const ROLES = [
   ['HQ roles (Founder, Director, HQ follow-up, HQ staff)', 'See every center on the HQ side. "Edit" HQ access lets them add HQ plans and events.'],
   ['Admin', 'Everything, plus users, roles, centers and settings for the whole ministry.'],
 ];
-export const ROLES_NOTE = 'What each role can do is set by the admin under App admin → Settings → Roles & access, so your center may differ.';
+export const ROLES_NOTE = 'What each role can do is set by the admin under App admin → Roles & access, so your center may differ.';
 
 /* pages: key = the page key the app uses. tabs = the tabs inside the page (label as on screen). */
 export const PAGES = [
@@ -27,7 +28,7 @@ export const PAGES = [
     how: ['Pick the Sunday with the arrows at the top; the tiles follow it.', 'The small ▲▼ numbers on tiles are the change from the Sunday before.', 'The bar under the tiles (Sem 1, Sem 2, Whole year, 12 months, year, month) sets the period of the charts and lists.', 'Month to month compares the month you pick with the month before it.', 'Programs shows the current month; switch to Semester to see all of it. Long lists scroll inside their card.', 'Tap a group in a chart legend to show only that group; tap again to show all.'] },
   { key: 'attendance', title: 'Sunday sheet', side: 'center',
     what: 'The attendance register: one row per person, one column per Sunday of the month, grouped by leaders, members, informal members and new comers.',
-    how: ['Use the arrows to change month.', 'Tap a box and choose Present or Absent. Nothing is saved until you press Save at the bottom.', 'A light red ✕ is an automatic absence for an inactive new comer; choose Present if they came.', 'Tap a Sunday’s heading to record its program (kind, topic, teacher/minister).', 'The ⋯ button has Paste a program report and Export this month.', 'Month and Sem. columns show each person’s own rate.'] },
+    how: ['Use the arrows to change month.', 'Tap a box and choose Present or Absent. Nothing is saved until you press Save at the bottom.', 'A light red ✕ is an automatic absence for an inactive new comer; choose Present if they came.', 'Tap a Sunday’s heading to record its program (kind, topic, teacher/minister).', 'Paste a program report and Export this month are at the top right (under More on a phone).', 'Month and Sem. columns show each person’s own rate.'] },
   { key: 'calls', title: 'Calls', side: 'center',
     what: 'Who to call this week: leaders, members, active informal members and active new comers who missed Sundays.',
     how: ['The lists: present last week but absent now (and who had come 4+ weeks in a row), missed 2 Sundays, missed 3 or more.', 'Open a person to record the call and the reason they gave.', 'Who invited a new comer shows under their name, to tell similar names apart.'] },
@@ -76,12 +77,13 @@ export const PAGES = [
   { key: 'users', title: 'App admin', side: 'both',
     tabs: [
       { label: 'Users & roles', what: 'Who has an account, their role, center and HQ access.', how: ['Approve new accounts by giving them a role.', 'Give a temporary password: for someone who can’t confirm their email.', 'Set a person who left to Former.', 'The leaders’ meeting day and time are set here.', 'Admin: View as a role shows exactly what that role sees.'] },
-      { label: 'Settings', what: 'Settings for the whole ministry (admin only).', how: ['Roles & access: what each role can do; add your own roles.', 'Centers: add a center, its currency, international or not, separate finance, and which features it uses.', 'Dashboard, People columns, Downloads, Role names, Calendar/finance/lists, Language.'] },
-      { label: 'Roles & access', what: 'What each role is allowed to do. Tick or untick abilities; add a new role.', how: [] },
+            { label: 'Roles & access', what: 'What each role is allowed to do. Tick or untick abilities; add a new role.', how: [] },
       { label: 'Centers', what: 'Add a center and choose its currency, finance set-up and features.', how: [] },
       { label: 'Dashboard', what: 'Which cards and tiles each side sees, and in what order.', how: [] },
       { label: 'People columns', what: 'Which columns the People page shows in Simple and Studio.', how: [] },
       { label: 'Downloads', what: 'Which downloads exist, who may use them, and hidden columns.', how: [] },
+      { label: 'Role names', what: 'What each role is called in the app.', how: [] },
+      { label: 'Calendar, finance & lists', what: 'Calendar rules, finance categories and the lists used in forms.', how: [] },
       { label: 'Language · ቋንቋ', what: 'The ministry’s default language and your own translations.', how: ['Words still in English on Amharic pages appear in Your translations once you open those pages; type the Amharic there.'] },
       { label: 'Backup', what: 'Download everything as one file, and restore from it.', how: ['Restore replaces data – make a fresh backup first.'] },
       { label: 'Backup & landing page', what: 'Backup and restore, and the text of the public landing page (English and Amharic).', how: [] },
@@ -129,8 +131,8 @@ export const FAQ = [
   { q: 'My marks did not save', a: ['The Sunday sheet saves only when you press Save. The bar at the bottom shows how many changes are unsaved.', 'If you change month or leave with unsaved marks, the app warns you first.'], k: 'not saved lost marks disappeared save', p: ['attendance'] },
   { q: 'I can’t mark someone – their box is grey', a: ['The person’s first Sunday is after that Sunday, so they weren’t with us yet.', 'If they were coming before, change their First Sunday on the People page, or choose “before records”.', 'People added as “before records” can be marked on every Sunday of the semester they were registered in.'], k: 'cannot tick grey disabled box before records first sunday', p: ['attendance', 'people'] },
   { q: 'What does the light red ✕ mean?', a: ['An automatic absence for an inactive new comer. If they came, choose Present – they become active again.'], k: 'red x auto absent inactive', p: ['attendance'] },
-  { q: 'How do I add the program (teaching, topic, teacher) for a Sunday?', a: ['Tap the Sunday’s heading in the Sunday sheet and fill it in.', 'For a whole month: ⋯ → Paste a program report (the Amharic monthly report works as it is).', 'For a whole semester: People → Bulk upload → Programs.'], k: 'program topic teacher minister teaching sunday report', p: ['attendance', 'bulk', 'home'] },
-  { q: 'How do I paste the monthly program report?', a: ['Attendance → ⋯ → Paste a program report. Check the Ethiopian year, paste the report (one line per Sunday: month day - teacher - program - topic), check the preview and save.', 'Headings and the Event lines are skipped by themselves.'], k: 'paste report amharic monthly program', p: ['attendance'] },
+  { q: 'How do I add the program (teaching, topic, teacher) for a Sunday?', a: ['Tap the Sunday’s heading in the Sunday sheet and fill it in.', 'For a whole month: Paste a program report, at the top right of the Sunday sheet (the Amharic monthly report works as it is).', 'For a whole semester: People → Bulk upload → Programs.'], k: 'program topic teacher minister teaching sunday report', p: ['attendance', 'bulk', 'home'] },
+  { q: 'How do I paste the monthly program report?', a: ['Attendance → Sunday sheet → Paste a program report (top right; under More on a phone). Check the Ethiopian year, paste the report (one line per Sunday: month day - teacher - program - topic), check the preview and save.', 'Headings and the Event lines are skipped by themselves.'], k: 'paste report amharic monthly program', p: ['attendance'] },
   { q: 'How do I register a newcomer on Sunday?', a: ['Attendance → Register (or People → Register someone). Enter the name, phone and who invited them; they are marked present that Sunday.', 'For someone who is not a new comer, choose their group and “before records” if they were coming before.'], k: 'new comer register add person first time', p: ['attendance', 'people'] },
   { q: 'Why is the total present different from the rate?', a: ['Total present counts everyone who came.', 'The rate counts only leaders and members, because they are the fixed list we expect every week. New comers and informal members are counted, not rated.', 'Senior leaders are not in the rate or the leader count.'], k: 'rate percentage total present wrong different', p: ['home', 'attendance', 'hq-overview'] },
   { q: 'When does a new comer become active or inactive?', a: ['Every new comer starts active. After 4 absences in a row they become inactive; 3 Sundays in a row makes them active again.', 'Each Sunday keeps the status it had, so old numbers never change.'], k: 'active inactive new comer status', p: ['attendance', 'home', 'calls'] },
@@ -157,15 +159,15 @@ export const FAQ = [
   { q: 'How do I download a report?', a: ['Tap the download icon (⤓) at the top, choose the report, the period, the groups and the file language, then download Excel or PDF. Copy table copies it to paste elsewhere.', 'Reports include: month, 6-month summary, programs only, follow-up, profiles, plans.'], k: 'download export report excel pdf print copy table', p: ['downloads', 'home', 'attendance', 'plans'] },
   { q: 'I only want the programs (no attendance numbers) in a report', a: ['Download → the programs-only report.'], k: 'programs only report coordination', p: ['downloads'] },
   { q: 'How do I switch to Amharic?', a: ['Account button (top right) → Language: English, አማርኛ, or Page by page (for example people in English and plans in Amharic). Downloads have their own file language.'], k: 'amharic language english translate', p: ['users'] },
-  { q: 'Some words are still in English on Amharic pages', a: ['Names and typed text stay as typed. For other words, the admin can add the Amharic under App admin → Settings → Language → Your translations.'], k: 'english words not translated amharic', p: ['users'] },
+  { q: 'Some words are still in English on Amharic pages', a: ['Names and typed text stay as typed. For other words, the admin can add the Amharic under App admin → Language → Your translations.'], k: 'english words not translated amharic', p: ['users'] },
   { q: 'What is the difference between Simple and Studio?', a: ['Simple shows the main things. Studio shows every column, tab and detail. Switch with the layers button at the top.'], k: 'simple studio more columns details hidden', p: ['home', 'people'] },
   { q: 'What does undo cover?', a: ['Your changes since you opened the app, one by one (Ctrl+Z / Ctrl+Y on a computer). Not bulk uploads or restores.'], k: 'undo redo mistake', p: ['home'] },
   { q: 'A page says “run the SQL” or “needs the SQL”', a: ['A database update hasn’t been run yet. The admin runs the latest SQL file once in Supabase → SQL Editor; the page then works.'], k: 'sql error run notice database settings locked', p: ['users'] },
   { q: 'Settings or roles don’t save', a: ['Only the admin changes settings. If you are the admin, run_v8_to_v11.sql has to have been run once in Supabase.'], k: 'settings not saving roles access locked', p: ['users'] },
   { q: 'The app looks old after an update', a: ['Refresh the page (or close and reopen it on your phone).'], k: 'old version update refresh not changed', p: ['home'] },
   { q: 'How do I make a backup?', a: ['App admin → Backup → Download a backup now. Keep the file safe. Restore replaces data, so make a new backup before restoring.'], k: 'backup restore download safety', p: ['users'] },
-  { q: 'How do I add a new center?', a: ['Admin: App admin → Settings → Centers → Add. Choose its currency (dollars for international centers), whether its finance is kept separately, and which features it uses.'], k: 'new center add international currency dollar', p: ['users'] },
-  { q: 'How do I let a role do more (or less)?', a: ['Admin: App admin → Settings → Roles & access. Tick the abilities for each role, or add a new role.'], k: 'access permission role ability can not edit view only', p: ['users'] },
+  { q: 'How do I add a new center?', a: ['Admin: App admin → Centers → Add. Choose its currency (dollars for international centers), whether its finance is kept separately, and which features it uses.'], k: 'new center add international currency dollar', p: ['users'] },
+  { q: 'How do I let a role do more (or less)?', a: ['Admin: App admin → Roles & access. Tick the abilities for each role, or add a new role.'], k: 'access permission role ability can not edit view only', p: ['users'] },
   { q: 'I can only view, not edit', a: ['Your role is view-only for this. Ask your coordinator or the admin; they can change your role or what the role may do.'], k: 'cannot edit view only read only disabled', p: ['home', 'people', 'plans'] },
   { q: 'How do I message HQ?', a: ['The envelope at the top → write the message → Send.'], k: 'message hq contact', p: ['messages'] },
   // HQ

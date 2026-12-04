@@ -7,6 +7,7 @@ import { toExcel, toPdf, tableText, readSheet, rowsUnder, col, downloadTemplate 
 import { Sheet, Icon } from './common';
 import Grid from './Grid';
 import PlanUploadSheet from './PlanUpload';
+import { Toolbar } from './Shell';
 import Performance from './Performance';
 import { recordUpdate } from '../lib/undo';
 
@@ -14,35 +15,26 @@ export default function PlansPage(props) {
   const { D, today, perm } = props;
   const TABS = perm.hqView ? [['dates', 'Planned dates'], ['budget', 'Budget']]
     : [['plans', 'Plans'], ['achievement', 'Achievement'], ['budget', 'Budget'], ['request', 'Month-end request'], ...(perm.studio ? [['report', 'Done / not done']] : [])];
-  const [tab0, setTab] = useState(TABS[0][0]);
-  const tab = TABS.some(([k]) => k === tab0) ? tab0 : TABS[0][0];
+  const tab = TABS.some(([k]) => k === props.sub) ? props.sub : TABS[0][0];
   const [sem, setSem] = useState(semesterOf(today));
   const sems = SEMESTERS.filter((s) => semesterStart(s) <= addDays(today, 400)).reverse();
+  const lead = <select className="small-select" value={sem} onChange={(e) => setSem(e.target.value)} aria-label="Semester">{sems.map((s) => <option key={s} value={s}>{semName(s)}</option>)}</select>;
   return (
     <div className="page">
-      <div className="page-head">
-        <div><h1 className="page-title">Plans &amp; budget</h1><p className="page-sub">{perm.hqView ? 'Each department’s planned activities, dates and budget.' : 'Each department’s 6-month action & budget plan. Mark items done or not done (with the reason) and move them when dates change.'}</p></div>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          <select className="small-select" value={sem} onChange={(e) => setSem(e.target.value)} aria-label="Semester">{sems.map((s) => <option key={s} value={s}>{semName(s)}</option>)}</select>
-          <div className="seg">
-            {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
-          </div>
-        </div>
-      </div>
-      {tab === 'plans' && <PlanList {...props} sem={sem} />}
-      {tab === 'dates' && <PlannedDates {...props} sem={sem} />}
-      {tab === 'budget' && <Budget {...props} sem={sem} />}
-      {tab === 'request' && <MonthRequest {...props} sem={sem} />}
-      {tab === 'report' && <DoneReport {...props} sem={sem} />}
+      {/* the semester is chosen first on every view */}
+      {tab === 'plans' && <PlanList {...props} sem={sem} lead={lead} />}
+      {tab === 'dates' && <PlannedDates {...props} sem={sem} lead={lead} />}
+      {tab === 'budget' && <Budget {...props} sem={sem} lead={lead} />}
+      {tab === 'request' && <MonthRequest {...props} sem={sem} lead={lead} />}
+      {tab === 'report' && <DoneReport {...props} sem={sem} lead={lead} />}
       {tab === 'achievement' && <Performance {...props} embedded />}
       {!perm.mark && <p className="muted tiny">You can view plans; leaders can update them.</p>}
-      {D.plans.length === 0 && D.r2 && <div className="card empty">No plans yet for this center.</div>}
     </div>
   );
 }
 
 /* ── Plans by department ─────────────────────────────────────────── */
-function PlanList({ D, today, perm, reload, setError, sem, go, config, L }) {
+function PlanList({ D, today, perm, reload, setError, sem, go, config, L, lead }) {
   const [open, setOpen] = useState(null);
   const [item, setItem] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -57,12 +49,13 @@ function PlanList({ D, today, perm, reload, setError, sem, go, config, L }) {
   };
   return (
     <>
-      <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-        <div className="seg" style={{ marginRight: 'auto' }}><button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>Table</button><button className={view === 'cards' ? 'on' : ''} onClick={() => setView('cards')}>By department</button></div>
-        <button className="btn ghost" onClick={() => toExcel(plansList(D, sem))}><Icon.download width="18" height="18" /> Download plans</button>
-        {perm.manage && <button className="btn ghost" onClick={() => setImporting(true)}><Icon.upload width="18" height="18" /> Upload a semester plan</button>}
-        {perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Add a plan</button>}
-      </div>
+      <Toolbar
+        left={<>{lead}<div className="seg"><button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>Table</button><button className={view === 'cards' ? 'on' : ''} onClick={() => setView('cards')}>By department</button></div></>}
+        actions={[
+          <button key="dl" className="btn ghost" onClick={() => toExcel(plansList(D, sem))}><Icon.download width="18" height="18" /> Download plans</button>,
+          perm.manage && <button key="up" className="btn ghost" onClick={() => setImporting(true)}><Icon.upload width="18" height="18" /> Upload a semester plan</button>,
+        ]}
+        primary={perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Add a plan</button>} />
       {plans.length === 0 && <div className="card empty">No plans for {semName(sem)} yet.{perm.mark ? ' Add them one by one, or fill the Excel template and import it.' : ''}</div>}
       {view === 'table' && (
         <section className="card flush">
@@ -308,7 +301,7 @@ export function plansList(D, sem) {
 }
 
 /* ── Budget ──────────────────────────────────────────────────────── */
-function Budget({ D, sem }) {
+function Budget({ D, sem, lead }) {
   const items = useMemo(() => semesterItems(D, sem), [D, sem]);
   const months = [...new Set(items.map((i) => monthKeyOf(i.due)))].sort();
   const depts = D.departments.filter((d) => items.some((i) => i.plan.department_id === d.id));
@@ -317,6 +310,8 @@ function Budget({ D, sem }) {
   const doneSpent = sum(items.filter((i) => i.status === 'done'));
   const max = Math.max(1, ...depts.map((d) => sum(items.filter((i) => i.plan.department_id === d.id))));
   return (
+    <>
+    <Toolbar left={lead} />
     <div className="dash-grid">
       <section className="card">
         <div className="card-head"><div><div className="card-title">{semName(sem)} budget</div><div className="card-sub">Requested in the department plans.</div></div></div>
@@ -349,6 +344,7 @@ function Budget({ D, sem }) {
         </div>
       </section>
     </div>
+    </>
   );
 }
 
@@ -361,12 +357,14 @@ export function requestFor(D, monthKey, withSkipped = false) {
   const needs = list.filter((i) => Number(i.budget) > 0 && i.status !== 'done' && i.status !== 'not_done');
   return { from, to, needs: withSkipped ? needs : needs.filter((i) => !i.request_skip), free: list.filter((i) => !Number(i.budget)) };
 }
-function MonthRequest({ D, today, sem, perm, reload, setError }) {
+function MonthRequest({ D, today, sem, perm, reload, setError, lead }) {
   const months = [...new Set(semesterItems(D, sem).map((i) => monthKeyOf(i.due)))].sort();
   const nextKey = monthKeyOf(addDays(today, 15));
-  const [key, setKey] = useState(months.includes(nextKey) ? nextKey : months[0]);
+  const [key0, setKey] = useState(null);
   const [copied, setCopied] = useState('');
-  if (!key) return <div className="card empty">No plans in this semester.</div>;
+  // a month of the chosen semester (the semester can change under it)
+  const key = months.includes(key0) ? key0 : months.includes(nextKey) ? nextKey : months[0];
+  if (!key) return <><Toolbar left={lead} /><div className="card empty">No plans in {semName(sem)} yet.</div></>;
   const { needs, free } = requestFor(D, key, true);
   const asked = needs.filter((i) => !i.request_skip);
   const total = asked.reduce((n, i) => n + Number(i.budget), 0);
@@ -379,10 +377,16 @@ function MonthRequest({ D, today, sem, perm, reload, setError }) {
     try { await saveItem(i.id, { request_skip: !i.request_skip }); reload(); } catch (e) { setError(`Not saved: ${e.message}`); }
   }
   return (
+    <>
+    <Toolbar left={<>{lead}<select className="small-select" value={key} onChange={(e) => setKey(e.target.value)} aria-label="Month">{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>{copied && <span className="small muted">{copied}</span>}</>}
+      actions={[
+        <button key="pdf" className="btn ghost" onClick={() => toPdf(rep)}><Icon.book width="18" height="18" /> PDF</button>,
+        <button key="copy" className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(tableText(rep.sheets[0])); setCopied('Copied.'); } catch { setCopied('Copy was blocked – use the PDF page.'); } }}><Icon.copy width="18" height="18" /> Copy table</button>,
+      ]}
+      primary={<button className="btn lime" onClick={() => toExcel(rep)}><Icon.grid width="18" height="18" /> Excel</button>} />
     <section className="card">
       <div className="card-head">
         <div><div className="card-title">Budget request · {monthName(key)}</div><div className="card-sub">For the last leaders’ meeting of the month. Untick plans you won’t ask budget for; postponed plans move here automatically. Then give the list to Admin &amp; Finance.</div></div>
-        <select className="small-select" value={key} onChange={(e) => setKey(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>
       </div>
       <table className="gtable left">
         <thead><tr><th>Ask</th><th>Date</th><th>Department</th><th>Plan</th><th style={{ textAlign: 'right' }}>Birr</th></tr></thead>
@@ -399,14 +403,9 @@ function MonthRequest({ D, today, sem, perm, reload, setError }) {
           <tr className="total"><td colSpan={4}>Total to ask{needs.length !== asked.length ? ` (${needs.length - asked.length} left out)` : ''}</td><td className="num" style={{ textAlign: 'right' }}>{total.toLocaleString()}</td></tr>
         </tbody>
       </table>
-      <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
-        <button className="btn lime" onClick={() => toExcel(rep)}><Icon.grid width="18" height="18" /> Excel</button>
-        <button className="btn ghost" onClick={() => toPdf(rep)}><Icon.book width="18" height="18" /> PDF</button>
-        <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(tableText(rep.sheets[0])); setCopied('Copied.'); } catch { setCopied('Copy was blocked – use the PDF page.'); } }}><Icon.copy width="18" height="18" /> Copy</button>
-        {copied && <span className="small muted">{copied}</span>}
-      </div>
       {free.length > 0 && <p className="small muted" style={{ marginTop: 12 }}>Also planned this month without budget ({free.length}): {[...new Set(free.map((i) => i.plan.title))].slice(0, 8).join(' · ')}</p>}
     </section>
+    </>
   );
 }
 
@@ -446,7 +445,7 @@ export function planReport(D, from, to, label) {
     ],
   };
 }
-function DoneReport({ D, today, sem, perm, reload, setError }) {
+function DoneReport({ D, today, sem, perm, reload, setError, lead }) {
   const months = [...new Set(semesterItems(D, sem).map((i) => monthKeyOf(i.due)))].sort();
   const [key, setKey] = useState('sem');
   const [item, setItem] = useState(null);
@@ -459,13 +458,12 @@ function DoneReport({ D, today, sem, perm, reload, setError }) {
   const [perf] = rep.sheets;
   return (
     <>
+      <Toolbar left={<>{lead}<select className="small-select" value={key} onChange={(e) => setKey(e.target.value)} aria-label="Period"><option value="sem">Whole {semName(sem)}</option>{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select></>}
+        actions={[<button key="pdf" className="btn ghost" onClick={() => toPdf(rep)}><Icon.book width="18" height="18" /> PDF</button>]}
+        primary={<button className="btn lime" onClick={() => toExcel(rep)}><Icon.grid width="18" height="18" /> Excel</button>} />
       <section className="card">
         <div className="card-head">
           <div><div className="card-title">Department performance · {label}</div><div className="card-sub">{rep.sub}. Items whose month is over and weren’t marked count as not done.</div></div>
-          <div className="row">
-            <select className="small-select" value={key} onChange={(e) => setKey(e.target.value)}><option value="sem">Whole {semName(sem)}</option>{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>
-            <button className="btn ghost small" onClick={() => toPdf(rep)}>PDF</button><button className="btn ghost small" onClick={() => toExcel(rep)}>Excel</button>
-          </div>
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table className="gtable">
@@ -505,16 +503,18 @@ function DoneReport({ D, today, sem, perm, reload, setError }) {
 }
 
 /* HQ: what each department planned and when, with the budget – no done / not done */
-function PlannedDates({ D, sem }) {
+function PlannedDates({ D, sem, lead }) {
   const items = useMemo(() => semesterItems(D, sem).filter((i) => i.status !== 'cancelled').sort((a, b) => a.due.localeCompare(b.due)), [D, sem]);
   const total = items.reduce((n, i) => n + Number(i.budget || 0), 0);
   const rep = { title: `Gaius ${D.center?.name || ''} – planned activities, ${semName(sem)}`, file: `Gaius_${D.center?.name || ''}_planned_${sem.replace(' ', '_')}`, sub: `${items.length} dates · ${birr(total)}`,
     sheets: [{ name: 'Planned dates', head: ['When', 'Department', 'Activity', 'Budget'], body: items.map((i) => [itemWhen(i), deptName(D, i.plan.department_id), i.plan.title + (i.label ? ` – ${i.label}` : ''), Number(i.budget) || '']) }] };
   return (
+    <>
+    <Toolbar left={lead} actions={[<button key="pdf" className="btn ghost" onClick={() => toPdf(rep)}><Icon.book width="18" height="18" /> PDF</button>]}
+      primary={<button className="btn lime" onClick={() => toExcel(rep)}><Icon.grid width="18" height="18" /> Excel</button>} />
     <section className="card flush">
       <div className="card-head" style={{ padding: '14px 16px 0' }}>
         <div><div className="card-title">Planned activities · {semName(sem)}</div><div className="card-sub">{items.length} dates · {birr(total)} planned</div></div>
-        <div className="row"><button className="btn ghost small" onClick={() => toExcel(rep)}>Excel</button><button className="btn ghost small" onClick={() => toPdf(rep)}>PDF</button></div>
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table className="gtable left act-table">
@@ -526,5 +526,6 @@ function PlannedDates({ D, sem }) {
         </table>
       </div>
     </section>
+    </>
   );
 }

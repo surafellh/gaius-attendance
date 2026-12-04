@@ -13,6 +13,7 @@ import { firstTeaching } from '../lib/teaching';
 import { recordUpdate } from '../lib/undo';
 import { Sheet } from './common';
 import { ContactsSheet } from './Bulk';
+import { Toolbar } from './Shell';
 
 const FILTERS = [
   ['All', 'Everyone', () => true],
@@ -100,23 +101,16 @@ export default function People({ D, idx, latest, perm, openPerson, createRoll, r
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">People</h1>
-          <p className="page-sub">{hq ? 'Leaders, members and informal members.' : 'Everyone, like a spreadsheet: the name stays put while you scroll. Changes save when you leave a box.'}{perm.studio ? '' : ' Studio mode shows every profile column.'}</p>
-        </div>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          {perm.mark && <button className="btn ghost" onClick={() => setFill(true)}><Icon.book width="18" height="18" /> Fill from attendance</button>}
-          <button className="btn ghost" onClick={() => setContacts(true)}>Contacts</button>
-          {perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Register someone</button>}
-        </div>
-      </div>
-      <div className="toolbar row">
-        <label className="search" style={{ flex: 1 }}>
+      <Toolbar
+        left={<label className="search">
           <Icon.search /><span className="sr-only">Search</span>
           <input placeholder="Search name, phone or who invited them…" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-      </div>
+        </label>}
+        actions={[
+          perm.mark && <button key="fill" className="btn ghost" onClick={() => setFill(true)}><Icon.book width="18" height="18" /> Fill from attendance</button>,
+          <button key="contacts" className="btn ghost" onClick={() => setContacts(true)}><Icon.phone width="18" height="18" /> Contacts</button>,
+        ]}
+        primary={perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Register someone</button>} />
       <div className="scroll-x">
         <div className="chips" style={{ flexWrap: 'nowrap' }}>
           {filters.map(([k, l, t]) => <button key={k} className={`chipbtn ${filter === k && !showLeft ? 'on' : ''}`} onClick={() => { setFilter(k); setShowLeft(false); }}>{l} <span className="n">{count(t)}</span></button>)}

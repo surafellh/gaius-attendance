@@ -1,3 +1,4 @@
+import { Toolbar } from '../views/Shell';
 import { useState } from 'react';
 import { etLabel, monthOf, monthRange, addMonths, monthLabel, ET_MONTHS_AM, fmtGreg, toEthiopian, ET_MONTHS, addDays, weekdayOf, WEEKDAYS } from '../lib/ethiopian';
 import { birr } from '../lib/plans';
@@ -16,15 +17,10 @@ export const ACT_KINDS = ['Activity', 'Center visit', 'Training', 'Meeting', 'Ev
 const ACT_STATUS = [['planned', 'Planned'], ['in_progress', 'In progress'], ['done', 'Done'], ['postponed', 'Postponed'], ['cancelled', 'Cancelled']];
 
 /* HQ plans: HQ's own plans & activities, HQ events, one calendar of every center's planned dates, and the teaching plan */
-export default function HqPlans({ R, C, today, perm, reload, setError }) {
-  const [tab, setTab] = useState('mine');
-  const TABS = [['mine', 'HQ plans & activities'], ['performance', 'Performance'], ['calendar', 'Calendar · all centers'], ['events', 'HQ events'], ['teaching', 'Teaching plan']];
+export default function HqPlans({ R, C, today, perm, reload, setError, sub }) {
+  const tab = ['mine', 'performance', 'calendar', 'events', 'teaching'].includes(sub) ? sub : 'mine';   // chosen in the menu
   return (
     <div className="page hq-page">
-      <div className="page-head">
-        <div><h1 className="page-title">Plans</h1><p className="page-sub">What HQ itself plans and does, and every center’s planned dates in one calendar.</p></div>
-      </div>
-      <div className="seg wrap" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'mine' && <Activities R={R} today={today} perm={perm} reload={reload} setError={setError} />}
       {tab === 'performance' && <HqPerformance R={R} C={C} today={today} />}
       {tab === 'calendar' && <AllCalendar R={R} today={today} />}
@@ -47,6 +43,12 @@ function Activities({ R, today, perm, reload, setError }) {
   const ops = gridOps('hq_activities', () => ({}), (r) => `HQ plan “${r.title}”`, reload, setError);
   return (
     <>
+      <Toolbar
+        left={<>
+          <select className="small-select" value={forC} onChange={(e) => setForC(e.target.value)} aria-label="For which center"><option value="">Every plan</option><option value="hq">For all centers / HQ</option>{R.centers.map((c) => <option key={c.id} value={c.id}>For {c.name}</option>)}</select>
+          <div className="seg"><button className={filter === 'open' ? 'on' : ''} onClick={() => setFilter('open')}>Open</button><button className={filter === 'done' ? 'on' : ''} onClick={() => setFilter('done')}>Done</button><button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>All</button></div>
+        </>}
+        actions={[perm.hqEdit && <button key="up" className="btn ghost" onClick={() => setUpload(true)}><Icon.upload width="18" height="18" /> Upload a semester plan</button>]} />
       <div className="kpis hq-mini">
         <div className="kpi"><span className="kpi-label">Open</span><span className="kpi-val">{all.filter((a) => !['done', 'cancelled'].includes(a.status)).length}</span><span className="kpi-foot">planned or in progress</span></div>
         <div className="kpi"><span className="kpi-label">Done</span><span className="kpi-val">{all.filter((a) => a.status === 'done').length}</span><span className="kpi-foot">of {all.filter((a) => a.status !== 'cancelled').length}</span></div>
@@ -56,8 +58,6 @@ function Activities({ R, today, perm, reload, setError }) {
       <section className="card flush">
         <div className="card-head pad">
           <div><div className="card-title">HQ plans &amp; activities</div><div className="card-sub">Center visits, trainings, meetings, reports… Pick a center or leave it for all centers. {perm.hqEdit ? 'Type straight into the table.' : ''}</div></div>
-          <select className="small-select" value={forC} onChange={(e) => setForC(e.target.value)} aria-label="For which center"><option value="">Every plan</option><option value="hq">For all centers / HQ</option>{R.centers.map((c) => <option key={c.id} value={c.id}>For {c.name}</option>)}</select>
-          <div className="seg"><button className={filter === 'open' ? 'on' : ''} onClick={() => setFilter('open')}>Open</button><button className={filter === 'done' ? 'on' : ''} onClick={() => setFilter('done')}>Done</button><button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>All</button></div>
         </div>
         <Grid canEdit={perm.hqEdit} rows={rows} {...ops} onAdd={(row) => ops.onAdd({ ...row, status: row.status || 'planned' })} addLabel="Add an HQ plan" empty="No HQ plans yet."
           columns={[
@@ -71,7 +71,7 @@ function Activities({ R, today, perm, reload, setError }) {
             { key: 'status', label: 'Status', type: 'select', options: ACT_STATUS, width: 120 },
             { key: 'notes', label: 'Notes', width: 200 },
           ]} />
-        <p className="tiny muted pad">“For” left empty = HQ / every center. Centers see the plans meant for them.{perm.hqEdit ? ' ' : ''}{perm.hqEdit && <button className="link small" onClick={() => setUpload(true)}>Upload a whole semester plan from Excel (English or Amharic)</button>}</p>
+        <p className="tiny muted pad">“For” left empty = HQ / every center. Centers see the plans meant for them.</p>
         {upload && <HqUploadSheet R={R} sem={semesterOf(today)} kinds={ACT_KINDS} onClose={() => setUpload(false)} reload={reload} setError={setError} tlang={R.L ? R.L('templates') : 'both'} />}
       </section>
     </>
