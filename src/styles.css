@@ -1261,3 +1261,17 @@ table.att .colhead b { font-weight: 700; }
 /* an empty date box shows the browser's mm/dd/yyyy hint: keep it faint so filled dates stand out */
 input[type=date][value=""]::-webkit-datetime-edit { color: var(--faint); }
 input[type=date][value=""]:focus::-webkit-datetime-edit { color: var(--text); }
+
+/* contacts: grouped list with ticks */
+.contacts-list { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.contacts-group + .contacts-group { border-top: 1px solid var(--line); }
+.contacts-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--surface-2); font-size: .88rem; }
+.contacts-head b { margin-right: auto; }
+.contacts-row { display: grid; grid-template-columns: 20px 24px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 12px; font-size: .86rem; cursor: pointer; border-top: 1px solid var(--line-2); }
+.contacts-row:hover { background: var(--lime-tint); }
+.contacts-row.on { background: var(--lime-soft); }
+.contacts-n { color: var(--faint); text-align: right; font-size: .78rem; }
+.contacts-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contacts-phone { font-variant-numeric: tabular-nums; }
+.contacts-reg { color: var(--muted); font-size: .76rem; white-space: nowrap; }
+@media (max-width: 520px) { .contacts-row { grid-template-columns: 20px minmax(0, 1fr) auto; } .contacts-n, .contacts-reg { display: none; } }

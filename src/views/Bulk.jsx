@@ -274,50 +274,108 @@ export default function Bulk({ D, perm, createRoll, reload, setError, semester }
   );
 }
 
-/* Contacts: names and phone numbers of the groups you pick, as an Excel file or copied straight to the clipboard */
+/* Contacts: names and phone numbers by group, ready to copy and share.
+   Ordered by group, then by when each person registered (the latest last). Tick any people – not only
+   neighbours – to copy just them. "Message" copies headings and numbered lines for WhatsApp or Telegram;
+   "Spreadsheet" copies columns that paste into Excel. */
+const regOf = (p) => p.week_joined || (p.created_at || '').slice(0, 10) || '';
+
 export function ContactsSheet({ D, perm, onClose }) {
   const [picked, setPicked] = useState(['New Comer']);
+  const [marked, setMarked] = useState(() => new Set());
+  const [format, setFormat] = useState('message');
   const [msg, setMsg] = useState('');
   const showPhone = !!perm.profiles;
-  const list = D.people
-    .filter((p) => !p.archived && picked.includes(p.category))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const toggle = (c) => setPicked((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
-  const header = ['Name', ...(showPhone ? ['Phone'] : []), 'Group'];
-  const rows = list.map((p) => [p.name, ...(showPhone ? [p.phone || ''] : []), SHORT[p.category] || p.category || '']);
 
-  async function copy() {
-    const text = [header.join('\t'), ...rows.map((r) => r.join('\t'))].join('\n');
-    try { await navigator.clipboard.writeText(text); setMsg(`Copied ${rows.length} people. Paste into Excel, WhatsApp or a message.`); }
+  // group order, then registration date (unknown first, latest last), then number
+  const groups = B.CATS.filter((c) => picked.includes(c)).map((c) => ({
+    cat: c,
+    label: SHORT[c] || c,
+    people: D.people.filter((p) => !p.archived && p.category === c)
+      .sort((a, b) => regOf(a).localeCompare(regOf(b)) || (a.sn || 0) - (b.sn || 0)),
+  })).filter((g) => g.people.length);
+  const all = groups.flatMap((g) => g.people);
+  const nMarked = all.filter((p) => marked.has(p.id)).length;
+
+  const toggleCat = (c) => setPicked((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
+  const toggle = (id) => setMarked((m) => { const n = new Set(m); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const markGroup = (g, on) => setMarked((m) => { const n = new Set(m); g.people.forEach((p) => (on ? n.add(p.id) : n.delete(p.id))); return n; });
+
+  // the text for some groups, keeping only the people that pass `keep`
+  function textOf(gs, keep = () => true) {
+    const parts = gs.map((g) => ({ ...g, people: g.people.filter(keep) })).filter((g) => g.people.length);
+    if (format === 'sheet') {
+      const head = ['Name', ...(showPhone ? ['Phone'] : []), 'Group', 'Registered'];
+      return [head, ...parts.flatMap((g) => g.people.map((p) => [p.name, ...(showPhone ? [p.phone || ''] : []), g.label, regOf(p)]))]
+        .map((r) => r.join('\t')).join('\n');
+    }
+    return parts.map((g) => [`${g.label} (${g.people.length})`,
+      ...g.people.map((p, i) => `${i + 1}. ${p.name}${showPhone && p.phone ? ` – ${p.phone}` : ''}`)].join('\n')).join('\n\n');
+  }
+  async function copy(text, count) {
+    try { await navigator.clipboard.writeText(text); setMsg(`Copied ${count} ${count === 1 ? 'person' : 'people'}. Paste into ${format === 'sheet' ? 'Excel' : 'WhatsApp, Telegram or a message'}.`); }
     catch { setMsg('Could not copy here. Use the Excel download instead.'); }
   }
   async function excel() {
+    const only = nMarked ? (p) => marked.has(p.id) : () => true;
     const x = await XLSX();
     const wb = x.utils.book_new();
-    x.utils.book_append_sheet(wb, x.utils.aoa_to_sheet([header, ...rows]), 'Contacts');
-    x.writeFile(wb, `Gaius_contacts_${picked.map((c) => (SHORT[c] || c).replace(/\s+/g, '_')).join('-')}.xlsx`);
+    const head = ['Name', ...(showPhone ? ['Phone'] : []), 'Group', 'Registered'];
+    const rows = groups.flatMap((g) => g.people.filter(only).map((p) => [p.name, ...(showPhone ? [p.phone || ''] : []), g.label, regOf(p)]));
+    x.utils.book_append_sheet(wb, x.utils.aoa_to_sheet([head, ...rows]), 'Contacts');
+    x.writeFile(wb, `Gaius_contacts_${groups.map((g) => g.label.replace(/\s+/g, '_')).join('-')}.xlsx`);
   }
 
   return (
     <Sheet title="Contacts" onClose={onClose}>
-      <p className="small muted" style={{ marginTop: 0 }}>Pick the groups. You get their names{showPhone ? ' and phone numbers' : ''}, as an Excel file or copied to paste anywhere.</p>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        Pick the groups. People are listed by group, then by when they registered, the latest last. Tick people to copy only them.
+      </p>
       <div className="chips" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
         {B.CATS.map((c) => (
-          <label key={c} className="check"><input type="checkbox" checked={picked.includes(c)} onChange={() => toggle(c)} /> {SHORT[c] || c} ({D.people.filter((p) => !p.archived && p.category === c).length})</label>
+          <label key={c} className="check"><input type="checkbox" checked={picked.includes(c)} onChange={() => toggleCat(c)} /> {SHORT[c] || c} ({D.people.filter((p) => !p.archived && p.category === c).length})</label>
         ))}
       </div>
       {!showPhone && <p className="small muted">Phone numbers are shown to leaders and HQ only.</p>}
-      <p><b>{rows.length}</b> people selected</p>
-      <div style={{ maxHeight: 260, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: 8, marginBottom: 12 }}>
-        {rows.length === 0 ? <div className="small muted">Pick at least one group.</div> : rows.map((r, i) => (
-          <div key={i} className="small" style={{ padding: '3px 0', display: 'flex', gap: 10 }}>
-            <span style={{ flex: 1 }}>{r[0]}</span>{showPhone && <span>{r[1] || '–'}</span>}
-          </div>
-        ))}
+
+      <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+        <span className="small muted">Copy as</span>
+        <div className="seg">
+          <button className={format === 'message' ? 'on' : ''} onClick={() => setFormat('message')}>Message</button>
+          <button className={format === 'sheet' ? 'on' : ''} onClick={() => setFormat('sheet')}>Spreadsheet</button>
+        </div>
+        <span className="small" style={{ marginLeft: 'auto' }}><b>{all.length}</b> people · <b>{nMarked}</b> ticked</span>
       </div>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn lime" disabled={!rows.length} onClick={copy}>Copy to clipboard</button>
-        <button className="btn ghost" disabled={!rows.length} onClick={excel}>Download Excel</button>
+
+      <div className="contacts-list">
+        {groups.length === 0 ? <div className="small muted" style={{ padding: 8 }}>Pick at least one group.</div> : groups.map((g) => {
+          const allOn = g.people.every((p) => marked.has(p.id));
+          return (
+            <section key={g.cat} className="contacts-group">
+              <div className="contacts-head">
+                <b>{g.label} <span className="muted">({g.people.length})</span></b>
+                <button className="link" onClick={() => markGroup(g, !allOn)}>{allOn ? 'Untick all' : 'Tick all'}</button>
+                <button className="link" onClick={() => copy(textOf([g]), g.people.length)}>Copy this group</button>
+              </div>
+              {g.people.map((p, i) => (
+                <label key={p.id} className={`contacts-row ${marked.has(p.id) ? 'on' : ''}`}>
+                  <input type="checkbox" checked={marked.has(p.id)} onChange={() => toggle(p.id)} />
+                  <span className="contacts-n">{i + 1}</span>
+                  <span className="contacts-name">{p.name}</span>
+                  {showPhone && <span className="contacts-phone">{p.phone || '–'}</span>}
+                  <span className="contacts-reg">{regOf(p) || 'before records'}</span>
+                </label>
+              ))}
+            </section>
+          );
+        })}
+      </div>
+
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+        <button className="btn lime" disabled={!nMarked} onClick={() => copy(textOf(groups, (p) => marked.has(p.id)), nMarked)}>Copy ticked ({nMarked})</button>
+        <button className="btn ghost" disabled={!all.length} onClick={() => copy(textOf(groups), all.length)}>Copy all ({all.length})</button>
+        <button className="btn ghost" disabled={!all.length} onClick={excel}>Download Excel{nMarked ? ' (ticked)' : ''}</button>
+        {nMarked > 0 && <button className="link" onClick={() => setMarked(new Set())}>Clear ticks</button>}
       </div>
       {msg && <div className="banner ok" style={{ marginTop: 10 }}>{msg}</div>}
     </Sheet>
