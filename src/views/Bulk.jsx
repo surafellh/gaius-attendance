@@ -1,8 +1,9 @@
+import { insertPeople } from '../lib/people';
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { readSheet } from '../lib/exports';
 import { sundaysOf, SEMESTERS, semesterOf, todayIso, semName } from '../lib/ethiopian';
-import { bestMatch } from '../lib/names';
+import { bestMatch, identity } from '../lib/names';
 import { SHORT } from '../lib/stats';
 import { Icon, Sheet } from './common';
 import * as B from '../lib/bulk';
@@ -75,7 +76,7 @@ export default function Bulk({ D, perm, createRoll, reload, setError, semester }
   }
 
   async function pickPeople(file) {
-    const res = await read(file, (aoa) => B.readPeople(aoa, { existing: D.people, matchName }));
+    const res = await read(file, (aoa) => B.readPeople(aoa, { existing: D.people, matchName, same: (e, p) => identity({ ...e, name: p.name }, p, D.people) !== 'different' }));
     if (res) { setPp(res); setDone(''); }
   }
   async function pickAttendance(file) {
@@ -90,17 +91,16 @@ export default function Bulk({ D, perm, createRoll, reload, setError, semester }
   // ── saving ─────────────────────────────────────────────────────────────────────────────
   async function savePeople() {
     setBusy('people'); setDone('');
-    let sn = Math.max(0, ...D.people.map((p) => p.sn || 0));
     const good = pp.rows.filter((r) => !r.errors.length);
     const fresh = good.filter((r) => !r.match);
     const filling = mode === 'fill' ? good.filter((r) => r.match) : [];
     let added = 0; let filled = 0;
     if (fresh.length) {
       const insert = fresh.map((r) => ({
-        ...r.data, sn: ++sn, category: r.data.category || 'New Comer', week_joined: r.data.week_joined || null,
+        ...r.data, category: r.data.category || 'New Comer', week_joined: r.data.week_joined || null,
         nc_active: true, center_id: D.center?.id || 1,
       }));
-      const { data, error } = await supabase.from('people').insert(insert).select();
+      const { data, error } = await insertPeople(insert, D);
       if (error) { setBusy(''); return setError(`Not saved: ${error.message}`); }
       added = data.length;
       await supabase.from('category_history').insert(data.map((p) => ({
@@ -126,13 +126,12 @@ export default function Bulk({ D, perm, createRoll, reload, setError, semester }
     // names not in the app become New Comers, from their first marked Sunday
     const unknown = good.filter((r) => !r.match);
     const byName = {};
-    let sn = Math.max(0, ...D.people.map((p) => p.sn || 0));
     for (const r of unknown) {
       const key = r.name.toLowerCase();
       if (byName[key]) { r.personId = byName[key]; continue; }
-      const { data, error } = await supabase.from('people').insert({
-        sn: ++sn, name: r.name, category: 'New Comer', week_joined: firstMark(r), nc_active: true, center_id: D.center?.id || 1,
-      }).select().single();
+      const { data, error } = await insertPeople({
+        name: r.name, category: 'New Comer', week_joined: firstMark(r), nc_active: true, center_id: D.center?.id || 1,
+      }, D);
       if (error) { setBusy(''); return setError(`Not saved for ${r.name}: ${error.message}`); }
       await supabase.from('category_history').insert({ person_id: data.id, category: 'New Comer', since: firstMark(r), note: 'Uploaded' });
       byName[key] = data.id; r.personId = data.id;

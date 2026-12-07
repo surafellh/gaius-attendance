@@ -78,6 +78,7 @@ export function hqTree(perm, { admin, unread = 0 } = {}) {
     { key: 'people', label: 'People', icon: 'people', pages: [P('people', 'People', 'Leaders, members and informal members of every center, and promising members.')] },
     { key: 'plans', label: 'Plans', icon: 'cal', pages: [P('plans', 'Plans', 'HQ’s own plans and every center’s calendar.', [
       S('mine', 'HQ plans & activities', 'What HQ plans and does, for all centers or one.'),
+      S('monthly', 'Monthly activities', 'One month of every center as a table: Sunday programs, department plans and events, with how each went.', 'Monthly'),
       S('performance', 'Performance', 'How each center is doing against its plan, and timely help from HQ.'),
       S('calendar', 'Calendar · all centers', 'Every center’s planned dates in one month grid, with clashes marked.'),
       S('events', 'HQ events', 'HQ’s events for the centers.'),

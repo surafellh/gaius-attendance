@@ -2,7 +2,7 @@
 // totals still count everyone who came.
 import { centerCtx } from '../lib/scope';
 import { FOLLOWED, personFacts, readiness } from '../lib/stats';
-import { toEthiopian, ET_MONTHS, semesterOf, semesterStart } from '../lib/ethiopian';
+import { toEthiopian, ET_MONTHS, semesterOf, semesterStart, monthRange } from '../lib/ethiopian';
 
 export const CENTER_COLORS = ['#4f8a12', '#2a78d6', '#eb6834', '#8a5cd6', '#e0a100', '#0f9bb5', '#d6457a', '#6b7d2a'];
 export const colorOf = (R, id) => CENTER_COLORS[(Math.max(1, id) - 1) % CENTER_COLORS.length]; // fixed per center, so focusing keeps the colours
@@ -99,4 +99,99 @@ export function agenda(R, from, to) {
     out.push({ key: `i${i.id}`, date: i.due, title: p.title + (i.label ? ` – ${i.label}` : ''), sub: [deptBy[p.department_id]?.name, i.due_kind === 'month' ? 'during the month' : i.due_kind === 'period' ? 'any time this semester' : i.due_kind === 'week' ? 'that week' : null].filter(Boolean).join(' · '), c: cBy[p.center_id ?? 1], type: 'plan', budget: i.budget, kind: i.due_kind || 'day' });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/* ── one month, every center: Sunday programs, department plans, events and HQ activities ── */
+export const MONTH_TYPES = [
+  ['sunday', 'Sunday programs'],
+  ['plan', 'Department plans'],
+  ['event', 'Events'],
+  ['hq', 'HQ activities'],
+];
+const ITEM_STATUS = { done: 'Done', not_done: 'Not done', planned: 'Planned', cancelled: 'Cancelled' };
+const WHEN = { month: 'during the month', week: 'that week', period: 'any time this semester' };
+
+export function monthActivities(R, C, month, today) {
+  const [from, to] = monthRange(month);
+  const ids = new Set(C.map((x) => x.c.id));
+  const out = [];
+  for (const x of C) {
+    const c = x.c;
+    // Sundays: every Sunday with attendance or a program
+    const sundays = [...new Set([...x.idx.held, ...x.D.programs.map((p) => p.sunday)])].filter((s) => s >= from && s <= to).sort();
+    for (const s of sundays) {
+      const p = x.progBy[s];
+      const held = x.idx.heldSet.has(s);
+      const none = p?.kind === 'No meeting';
+      out.push({
+        key: `s${c.id}-${s}`, date: s, c, type: 'sunday',
+        what: p ? [p.kind, p.topic].filter(Boolean).join(': ') || 'Sunday program' : 'Sunday – no program written',
+        by: [p?.minister, p?.planned_by && `planned by ${p.planned_by}`].filter(Boolean).join(' · '),
+        dept: p?.department_id ? x.D.departments.find((d) => d.id === p.department_id)?.name || '' : '',
+        status: none ? 'No meeting' : held ? `${x.summaries[s]?.present ?? 0} present` : s > today ? 'Coming' : 'Not recorded',
+        tone: none ? 'muted' : held ? 'ok' : s > today ? 'muted' : 'warn',
+        note: p?.notes || '',
+      });
+    }
+    // department plans due this month
+    const planBy = Object.fromEntries(x.D.plans.map((p) => [p.id, p]));
+    for (const i of x.D.items) {
+      const p = planBy[i.plan_id];
+      if (!p || i.due < from || i.due > to) continue;
+      out.push({
+        key: `i${i.id}`, date: i.due, c, type: 'plan', when: WHEN[i.due_kind] || '',
+        what: p.title + (i.label ? ` – ${i.label}` : ''),
+        by: p.prepared_by || '',
+        dept: x.D.departments.find((d) => d.id === p.department_id)?.name || '',
+        status: i.status === 'planned' && i.due < today ? 'Planned · date passed' : ITEM_STATUS[i.status] || i.status,
+        tone: i.status === 'done' ? 'ok' : i.status === 'not_done' ? 'bad' : i.status === 'cancelled' ? 'muted' : i.due < today ? 'warn' : '',
+        note: [i.reason, i.note].filter(Boolean).join(' · '),
+        budget: Number(i.budget || 0),
+      });
+    }
+  }
+  // events: a center's own, and HQ's for every center
+  for (const e of R.events || []) {
+    if (e.center_id && !ids.has(e.center_id)) continue;
+    if (e.starts_on > to || (e.ends_on || e.starts_on) < from) continue;
+    out.push({
+      key: `e${e.id}`, date: e.starts_on, end: e.ends_on, c: e.center_id ? C.find((x) => x.c.id === e.center_id).c : null, type: 'event',
+      what: e.title, by: [e.kind, e.start_time].filter(Boolean).join(' · '), dept: '', status: e.starts_on > today ? 'Coming' : 'Held',
+      tone: e.starts_on > today ? 'muted' : 'ok', note: [e.location, e.notes].filter(Boolean).join(' · '),
+    });
+  }
+  // HQ's own activities
+  for (const a of R.activities || []) {
+    const d = a.starts_on || a.due;
+    if (!d || d < from || d > to || (a.center_id && !ids.has(a.center_id))) continue;
+    out.push({
+      key: `a${a.id}`, date: d, end: a.due, c: a.center_id ? C.find((x) => x.c.id === a.center_id).c : null, type: 'hq',
+      what: a.title, by: [a.kind, a.owner].filter(Boolean).join(' · '), dept: 'HQ',
+      status: { planned: 'Planned', in_progress: 'In progress', done: 'Done', postponed: 'Postponed', cancelled: 'Cancelled' }[a.status] || a.status || '',
+      tone: a.status === 'done' ? 'ok' : a.status === 'cancelled' ? 'muted' : a.due && a.due < today ? 'warn' : '',
+      note: a.notes || '', budget: Number(a.budget || 0),
+    });
+  }
+  const order = Object.fromEntries(MONTH_TYPES.map(([k], i) => [k, i]));
+  return out.sort((a, b) => a.date.localeCompare(b.date) || order[a.type] - order[b.type]);
+}
+
+/* the month in numbers, one line per center */
+export function monthSummary(C, rows, month) {
+  const [from, to] = monthRange(month);
+  return C.map((x) => {
+    const mine = rows.filter((r) => r.c?.id === x.c.id);
+    const held = x.idx.held.filter((s) => s >= from && s <= to);
+    const plans = mine.filter((r) => r.type === 'plan' && r.status !== 'Cancelled');
+    return {
+      c: x.c,
+      sundays: held.length,
+      avg: held.length ? Math.round(held.reduce((n, s) => n + (x.summaries[s]?.present || 0), 0) / held.length) : null,
+      programs: mine.filter((r) => r.type === 'sunday' && !/no program written|No meeting/.test(`${r.what} ${r.status}`)).length,
+      plans: plans.length,
+      done: plans.filter((r) => r.status === 'Done').length,
+      notDone: plans.filter((r) => r.status === 'Not done').length,
+      events: mine.filter((r) => r.type === 'event').length,
+    };
+  });
 }

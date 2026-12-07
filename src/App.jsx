@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { supabase, fetchAll } from './lib/supabase';
 import { latestSunday, todayIso, semesterOf, semesterStart, etLabel } from './lib/ethiopian';
-import { indexAttendance, activeOn, weekSummary } from './lib/stats';
+import { indexAttendance, ncActiveOn, weekSummary } from './lib/stats';
 import { can, roleName, setRoleNames, setRoles } from './lib/roles';
 import { HelpButton } from './views/Help';
 import Shell from './views/Shell';
@@ -197,7 +197,7 @@ function Main({ profile: realProfile }) {
     }
     return D.people
       .filter((p) => !p.archived && p.category && (!p.week_joined || p.week_joined <= s))
-      .map((p) => ({ p, r: { person_id: p.id, sunday: s, category: p.category, active: p.category === 'New Comer' ? activeOn(idx.byPerson[p.id], idx.held, s) : true, status: null, virtual: true } }));
+      .map((p) => ({ p, r: { person_id: p.id, sunday: s, category: p.category, active: ncActiveOn(p, idx, s), status: null, virtual: true } }));
   }, [idx, D.people, personBy]);
 
   const patchLocal = (rows) => setR((d) => {
@@ -228,7 +228,7 @@ function Main({ profile: realProfile }) {
     const row = {
       person_id: personId, sunday: s,
       category: prev?.category || p.category,
-      active: prev?.active ?? (p.category === 'New Comer' ? activeOn(idx.byPerson[personId], idx.held, s) : true),
+      active: prev?.active ?? ncActiveOn(p, idx, s),
       status: prev?.status ?? null, called: prev?.called ?? false, reason: prev?.reason ?? null, ...patch,
     };
     patchLocal([row]);
@@ -247,7 +247,7 @@ function Main({ profile: realProfile }) {
       return {
         person_id: personId, sunday, status,
         category: prev?.category || p.category,
-        active: prev?.active ?? (p.category === 'New Comer' ? activeOn(idx.byPerson[personId], idx.held, sunday) : true),
+        active: prev?.active ?? ncActiveOn(p, idx, sunday),
         called: prev?.called ?? false, reason: prev?.reason ?? null, updated_at: new Date().toISOString(),
       };
     });

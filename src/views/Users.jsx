@@ -43,6 +43,7 @@ export default function Users({ D, R, perm, profile, realProfile, viewAs, setVie
       )}
       {msg && <div className="banner ok">{msg}</div>}
       {pending.length > 0 && <div className="banner">{pending.length} account{pending.length > 1 ? 's' : ''} waiting for approval.</div>}
+      {isAdmin && <InviteHq centers={R?.centers || []} onDone={load} />}
       <TempPassword isAdmin={isAdmin} centers={R?.centers || []} myCenter={me.center_id} />
 
       <section className="card">
@@ -159,3 +160,112 @@ function TempPassword({ isAdmin, centers, myCenter }) {
   );
 }
 
+
+/* Invite an HQ person by email (admin only). Either the account is made now with a temporary password,
+   or the person signs up with this email and gets the HQ role at once – no approval. Needs v13_hq_invite_numbers.sql. */
+function InviteHq({ centers, onDone }) {
+  const blank = { name: '', email: '', hq: HQ_ROLE_KEYS[0] || 'hq_staff', access: 'view', centerRole: '', center: String(centers[0]?.id || 1), how: 'temp' };
+  const [f, setF] = useState(blank);
+  const [out, setOut] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState('');
+  const [invites, setInvites] = useState(null);     // null = table missing / not loaded
+  const loadInvites = () => supabase.from('invites').select('*').is('used_at', null).order('created_at', { ascending: false })
+    .then(({ data, error }) => setInvites(error ? null : data || []));
+  useEffect(() => { loadInvites(); }, []);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  async function invite(e) {
+    e.preventDefault();
+    setBusy(true); setErr(''); setOut(null); setCopied('');
+    const { data, error } = await supabase.rpc('invite_hq', {
+      p_email: f.email, p_name: f.name, p_hq_role: f.hq, p_access: f.access,
+      p_center_role: f.centerRole || null, p_center: f.centerRole ? Number(f.center) : null, p_temp: f.how === 'temp',
+    });
+    setBusy(false);
+    if (error) return setErr(/invite_hq|function/i.test(error.message) && /not find|does not exist/i.test(error.message)
+      ? 'Inviting needs the database update v13_hq_invite_numbers.sql. Run it once in Supabase → SQL Editor, then try again.' : error.message);
+    const row = (Array.isArray(data) ? data[0] : data) || {};
+    setOut({ email: f.email.trim().toLowerCase(), name: f.name.trim(), role: roleName(f.hq), password: row.out_password, isNew: row.out_new, existing: row.out_existing });
+    setF({ ...blank, hq: f.hq, access: f.access, how: f.how });
+    loadInvites(); onDone?.();
+  }
+  const site = typeof window !== 'undefined' ? window.location.origin : '';
+  const message = out && [
+    `Hello${out.name ? ` ${out.name.split(' ')[0]}` : ''},`,
+    `You are invited to the Gaius ministry app as ${out.role}.`,
+    `Open ${site}`,
+    out.password ? `Sign in with your email ${out.email} and this temporary password: ${out.password}\nThen change the password under Account (your initial, top right).`
+      : out.existing ? `Sign in with your email ${out.email} as usual – the HQ side is open for you now.`
+        : `Choose “Create account” and use this email: ${out.email}. After you confirm your email you go straight in – no approval needed.`,
+  ].join('\n\n');
+  async function copy() {
+    try { await navigator.clipboard.writeText(message); setCopied('Copied – paste it into Telegram, SMS or an email.'); } catch { setCopied('The browser blocked copying – select the text and copy it.'); }
+  }
+  async function cancel(email) {
+    const { error } = await supabase.from('invites').delete().eq('email', email);
+    if (error) setErr(error.message); else loadInvites();
+  }
+
+  return (
+    <section className="card">
+      <div className="card-head"><div>
+        <div className="card-title">Invite an HQ person</div>
+        <div className="card-sub">Give someone HQ access with their email. Make their account now with a temporary password, or let them sign up with this email – they get the HQ role at once, without waiting for approval. Someone who already has an account gets the HQ role straight away.</div>
+      </div></div>
+      <form className="form" onSubmit={invite}>
+        <div className="row2">
+          <label>Full name<input value={f.name} onChange={set('name')} required /></label>
+          <label>Email<input type="email" autoComplete="off" value={f.email} onChange={set('email')} required /></label>
+        </div>
+        <div className="row2">
+          <label>HQ role<select value={f.hq} onChange={set('hq')}>{HQ_ROLE_KEYS.map((k) => <option key={k} value={k}>{roleName(k)}</option>)}</select></label>
+          <label>HQ access<select value={f.access} onChange={set('access')}><option value="view">View</option><option value="edit">Edit HQ plans</option></select></label>
+        </div>
+        <div className="row2">
+          <label>Also works in a center<select value={f.centerRole} onChange={set('centerRole')}>
+            <option value="">No – HQ only</option>{CENTER_ROLE_KEYS.map((k) => <option key={k} value={k}>Yes, as {roleName(k)}</option>)}
+          </select></label>
+          {f.centerRole && <label>Center<select value={f.center} onChange={set('center')}>{centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        </div>
+        <fieldset className="invite-how">
+          <legend>How they get in</legend>
+          <label className="check"><input type="radio" name="how" checked={f.how === 'temp'} onChange={() => setF({ ...f, how: 'temp' })} /> Make the account now with a temporary password <span className="muted small">– no email confirmation needed</span></label>
+          <label className="check"><input type="radio" name="how" checked={f.how === 'signup'} onChange={() => setF({ ...f, how: 'signup' })} /> They sign up themselves with this email <span className="muted small">– they confirm their email, then go straight in</span></label>
+        </fieldset>
+        {err && <div className="banner err">{err}</div>}
+        <button className="btn lime" disabled={busy} style={{ alignSelf: 'flex-start' }}>{busy ? 'One moment…' : 'Invite'}</button>
+      </form>
+      {out && (
+        <div className="banner ok invite-out" style={{ marginTop: 12 }}>
+          <div>
+            {out.existing ? <>{out.email} already had an account: it now has the HQ role <b>{out.role}</b>.</>
+              : out.isNew ? <>Account made for <b>{out.email}</b> as <b>{out.role}</b>.</>
+                : <><b>{out.email}</b> is invited as <b>{out.role}</b>. When they sign up with this email they go straight in.</>}
+            {out.password && <> Temporary password: <code className="temp-pw">{out.password}</code> – shown once.</>}
+          </div>
+          <div className="small" style={{ marginTop: 6 }}>Send them this message:</div>
+          <textarea className="invite-msg" readOnly value={message} rows={7} onFocus={(e) => e.target.select()} />
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn small" onClick={copy}>Copy message</button>
+            <a className="btn ghost small" href={`mailto:${out.email}?subject=${encodeURIComponent('Your invitation to the Gaius app')}&body=${encodeURIComponent(message)}`}>Open in email</a>
+            {copied && <span className="small">{copied}</span>}
+          </div>
+        </div>
+      )}
+      {invites?.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <div className="small muted" style={{ marginBottom: 6 }}>Waiting for them to sign up</div>
+          <table className="gtable left">
+            <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Invited</th><th /></tr></thead>
+            <tbody>{invites.map((i) => (
+              <tr key={i.email}><td>{i.email}</td><td>{i.full_name || ''}</td><td>{roleName(i.hq_role || i.role)}{i.hq_role ? ` + ${roleName(i.role)}` : ''} · {i.hq_access === 'edit' ? 'edit' : 'view'}</td>
+                <td className="small muted">{(i.created_at || '').slice(0, 10)}</td><td><button className="link small" onClick={() => cancel(i.email)}>Cancel</button></td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

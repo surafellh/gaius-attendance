@@ -10,6 +10,7 @@ import { Icon, Sheet } from '../views/common';
 import { agenda, colorOf } from './hqData';
 import { HqUploadSheet } from '../views/PlanUpload';
 import HqPerformance from './HqPerformance';
+import HqMonthly from './HqMonthly';
 import { semesterOf } from '../lib/ethiopian';
 import { CenterTag } from './HqOverview';
 
@@ -18,10 +19,11 @@ const ACT_STATUS = [['planned', 'Planned'], ['in_progress', 'In progress'], ['do
 
 /* HQ plans: HQ's own plans & activities, HQ events, one calendar of every center's planned dates, and the teaching plan */
 export default function HqPlans({ R, C, today, perm, reload, setError, sub }) {
-  const tab = ['mine', 'performance', 'calendar', 'events', 'teaching'].includes(sub) ? sub : 'mine';   // chosen in the menu
+  const tab = ['mine', 'monthly', 'performance', 'calendar', 'events', 'teaching'].includes(sub) ? sub : 'mine';   // chosen in the menu
   return (
     <div className="page hq-page">
       {tab === 'mine' && <Activities R={R} today={today} perm={perm} reload={reload} setError={setError} />}
+      {tab === 'monthly' && <HqMonthly R={R} C={C} today={today} />}
       {tab === 'performance' && <HqPerformance R={R} C={C} today={today} />}
       {tab === 'calendar' && <AllCalendar R={R} today={today} />}
       {tab === 'events' && <HqEvents R={R} today={today} perm={perm} reload={reload} setError={setError} />}

@@ -45,7 +45,7 @@ function usePeriod(ctx, initial) {
   return { range, ui, sem, setSem, month, setMonth, months, sems };
 }
 
-export default function ExportSheet({ ctx, onClose, initial = {} }) {
+export default function ExportSheet({ ctx, onClose, initial = {}, top = null, title = 'Downloads' }) {
   const { today, perm } = ctx;
   const P = usePeriod(ctx, initial);
   const [kind, setKind] = useState(initial.kind || 'month');
@@ -89,8 +89,9 @@ export default function ExportSheet({ ctx, onClose, initial = {} }) {
     <button key={k} type="button" className={`export-kind ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)} aria-pressed={kind === k}><b>{l}</b><span>{d}</span></button>
   );
   return (
-    <Sheet title="Downloads" onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <div className="form">
+        {top}
         {!meta && <p className="muted">No downloads are turned on for your role.</p>}
         {shownR.length > 0 && <><div className="dl-group">Reports</div>
         <div className="export-kinds">{shownR.map(Kind)}</div></>}

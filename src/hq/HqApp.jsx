@@ -2,7 +2,7 @@ import { HelpButton } from '../views/Help';
 import Shell from '../views/Shell';
 import { hqTree, locate } from '../lib/nav';
 import { useMemo, useState } from 'react';
-import { semesterOf, semNo, semYear, addDays } from '../lib/ethiopian';
+import { semesterOf, semNo, semYear, addDays, semesterStart } from '../lib/ethiopian';
 import { roleName } from '../lib/roles';
 import { undo, redo, useUndo } from '../lib/undo';
 import { Icon, Sheet } from '../views/common';
@@ -18,6 +18,8 @@ import HqPeople from './HqPeople';
 import HqPlans from './HqPlans';
 import HqFinance from './HqFinance';
 import { allCenters, agenda, colorOf } from './hqData';
+import ExportSheet from '../views/ExportSheet';
+import { centerCtx } from '../lib/scope';
 
 
 /* The HQ side: its own app. Every center at once – no switching – plus HQ's own plans and activities.
@@ -30,6 +32,7 @@ export default function HqApp({ L = () => 'en', myLang, setMyLang, R, today, pro
   const [menu, setMenu] = useState(false);
   const [toast, setToast] = useState('');
   const [week, setWeek] = useState(null);
+  const [exporting, setExporting] = useState(null);   // { cid } – a center's downloads
   const [period, setPeriod] = useState(() => ({ kind: 'sem', no: semNo(semesterOf(today)), year: semYear(semesterOf(today)) }));
   const U = useUndo();
   // focus: pick one or more centers and every HQ page shows only them (none picked = all centers)
@@ -71,6 +74,7 @@ export default function HqApp({ L = () => 'en', myLang, setMyLang, R, today, pro
         </span>
       )}
       {onCenterSide && <button className="side-switch" onClick={onCenterSide} title="Switch to the center side (Gerji, Mekanisa… as the center sees it)"><Icon.layers /><span className="desk-only">Center side</span></button>}
+      {perm.download && <button className="top-icon" onClick={() => setExporting({ cid: centerOpen || live[0] || R.centers[0]?.id })} aria-label="Download a center’s data" title="Downloads"><Icon.download /></button>}
       <button className={`top-icon ${tab === 'messages' ? 'on' : ''}`} onClick={() => go('messages')} aria-label="Messages" title="Messages"><Icon.mail />{unread ? <span className="dot-badge">{unread}</span> : null}</button>
       {realProfile.role === 'admin' && <button className={`top-icon hide-phone ${tab === 'users' ? 'on' : ''}`} onClick={() => go('users')} aria-label="App admin" title="App admin"><Icon.settings /></button>}
       <HelpButton page={tab === 'users' ? 'users' : `hq-${tab}`} sub={here?.sub?.label} hq />
@@ -97,6 +101,7 @@ export default function HqApp({ L = () => 'en', myLang, setMyLang, R, today, pro
         banner={viewAs && <div className="viewas-bar">Viewing as <b>{roleName(viewAs)}</b>. Changes still use your admin rights. <button className="btn small" onClick={() => setViewAs(null)}>Exit</button></div>}
         overlays={<>
           {toast && <div className="toast">{toast}</div>}
+          {exporting && perm.download && <CenterDownloads R={R} cid={exporting.cid} setCid={(cid) => setExporting({ cid })} today={today} perm={hqPerm} profile={realProfile} L={L} onClose={() => setExporting(null)} />}
           {px && px.personBy[person.id] && (
             <PersonSheet {...px} today={today} perm={hqPerm} person={px.personBy[person.id]} saveMark={() => {}} reload={reload} setError={setError} onClose={() => setPerson(null)} />
           )}
@@ -111,7 +116,7 @@ export default function HqApp({ L = () => 'en', myLang, setMyLang, R, today, pro
         {error && <div className="banner err" style={{ marginBottom: 12 }}>{error} <button className="link small" onClick={() => setError('')}>Dismiss</button></div>}
         {focusBar}
         {loading ? <div className="center muted">Loading every center…</div> : centerOpen ? (
-          <CenterReport x={C.find((y) => y.c.id === centerOpen)} R={R} C={C} today={today} perm={hqPerm} week={week} setWeek={setWeek} openCenter={openCenter} openPerson={openPerson} back={() => setCenterOpen(null)} go={go} />
+          <CenterReport x={C.find((y) => y.c.id === centerOpen)} R={R} C={C} today={today} perm={hqPerm} week={week} setWeek={setWeek} openCenter={openCenter} openPerson={openPerson} back={() => setCenterOpen(null)} go={go} onDownload={() => setExporting({ cid: centerOpen })} />
         ) : <>
           {tab === 'overview' && <HqOverview {...common} upcoming={upcoming} />}
           {tab === 'attendance' && <HqAttendance {...common} />}
@@ -128,7 +133,7 @@ export default function HqApp({ L = () => 'en', myLang, setMyLang, R, today, pro
 }
 
 /* one center, opened from the HQ side: its dashboard through the HQ lens. Other centers are one tap away. */
-function CenterReport({ x, R, C, today, perm, week, setWeek, openCenter, openPerson, back, go }) {
+function CenterReport({ x, R, C, today, perm, week, setWeek, openCenter, openPerson, back, go, onDownload }) {
   if (!x) return null;
   const c = x.c;
   return (
@@ -143,9 +148,24 @@ function CenterReport({ x, R, C, today, perm, week, setWeek, openCenter, openPer
         <h1 className="page-title">{c.name} <span className="am muted">{c.name_am}</span></h1>
         <p className="page-sub">{[c.address || c.meeting_place, c.sunday_time && `Sundays ${c.sunday_time}`, c.phone].filter(Boolean).join(' · ') || 'Center report'} · as HQ sees it</p>
       </div>
+      {perm.download && <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 8 }}><button className="btn ghost small" onClick={onDownload}><Icon.download width="16" height="16" /> Download {c.name}’s data</button></div>}
       <Dashboard {...x} config={R.config} week={week} setWeek={setWeek} today={today} perm={perm} openPerson={(id) => openPerson(c.id, id)} go={(k) => go(k === 'attendance' || k === 'calls' ? 'attendance' : k === 'calendar' || k === 'meeting' ? 'plans' : 'overview')} />
     </div>
   );
+}
+
+/* HQ downloads: pick a center, then any of the center side's reports and records for it */
+function CenterDownloads({ R, cid, setCid, today, perm, profile, L, onClose }) {
+  const x = useMemo(() => centerCtx(R, cid, today), [R, cid, today]);
+  const ctx = { ...x, today, perm, profile, config: R.config, L, semStart: semesterStart(semesterOf(x.latest)) };
+  const top = (
+    <label>Center
+      <select value={cid} onChange={(e) => setCid(Number(e.target.value))}>
+        {R.centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    </label>
+  );
+  return <ExportSheet key={cid} ctx={ctx} onClose={onClose} top={top} title={`Downloads · ${x.D.center?.name || ''}`} />;
 }
 
 function HqMessages({ R, C, profile, perm, reload, setError, unreadOf }) {

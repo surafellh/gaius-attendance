@@ -43,10 +43,13 @@ export function indexAttendance(rows) {
 }
 
 /* new comer state machine: is the person active on Sunday `s` (decided from Sundays before it)? */
-export function activeOn(personMarks = {}, held, s) {
+export function activeOn(personMarks = {}, held, s, set = null) {
   let state = null, ab = 0, pr = 0;
+  // a coordinator switched the person by hand on `set.date`: start from that state and count from there
+  if (set?.date && set.date <= s) state = !!set.active;
   for (const d of held) {
     if (d >= s) break;
+    if (set?.date && set.date <= s && d < set.date) continue;
     const st = personMarks[d]?.status;
     if (!st) continue;
     if (state === null) { if (st === 'Present') state = true; continue; }
@@ -55,6 +58,18 @@ export function activeOn(personMarks = {}, held, s) {
   }
   if (state === null) return !Object.keys(personMarks).some((d) => d < s); // brand-new = active; never came = not
   return state;
+}
+
+/* is person p (any group) counted as active on Sunday s – new comers by the rule above, or the hand switch */
+export function ncActiveOn(p, idx, s) {
+  if (p?.category !== 'New Comer') return true;
+  return activeOn(idx.byPerson[p.id], idx.held, s, p.nc_set_on ? { date: p.nc_set_on, active: p.nc_active !== false } : null);
+}
+
+/* active now = the state the person goes into the next Sunday with */
+export function ncActiveNow(p, idx, latest) {
+  const d = new Date(`${latest}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1);
+  return ncActiveOn(p, idx, d.toISOString().slice(0, 10));
 }
 
 /* one Sunday summary: total present (everyone) and the core rate (leaders + members) */

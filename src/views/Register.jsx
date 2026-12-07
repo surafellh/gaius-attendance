@@ -1,9 +1,10 @@
+import { insertPeople } from '../lib/people';
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, fmtGreg, sundaysOf, SEMESTERS, todayIso } from '../lib/ethiopian';
 import { CATEGORIES, SHORT, ONE } from '../lib/stats';
 import { Icon, Sheet, Initials, CAT_COLOR, PersonInput } from './common';
-import { bestMatch, findPeople } from '../lib/names';
+import { bestMatch, findPeople, sameName } from '../lib/names';
 import { ProfileForm } from './Profiles';
 
 const recentSundays = () => {
@@ -122,14 +123,19 @@ export default function Register({ D, perm, latest, openPerson, saveMark, create
 
 export async function registerPerson({ D, draft, createRoll, setError, category: cat = 'New Comer' }) {
   const category = draft.category || cat;
-  const sn = Math.max(0, ...D.people.map((p) => p.sn || 0)) + 1;
   const inviter = draft.invited_by_id ? { id: draft.invited_by_id } : bestMatch(draft.invited_by || '', D.people);
   const joined = draft.week_joined || null;
-  const { data, error } = await supabase.from('people').insert({
-    sn, name: draft.name.trim(), phone: (draft.phone || '').trim() === '+251' ? null : (draft.phone || '').trim() || null,
+  // name + who invited them + phone make a person: the same three means they are already on the list
+  const twin = !draft.force && sameName(draft, D.people).find((x) => x.v === 'same');
+  if (twin) {
+    setError(`${twin.p.name} is already on the list with the same ${[twin.p.phone && 'phone', twin.p.invited_by && 'inviter'].filter(Boolean).join(' and ')} – not added again. Search for them instead.`);
+    return false;
+  }
+  const { data, error } = await insertPeople({
+    name: draft.name.trim(), phone: (draft.phone || '').trim() === '+251' ? null : (draft.phone || '').trim() || null,
     invited_by: draft.invited_by?.trim() || null, invited_by_id: inviter?.id || null, gender: draft.gender || null,
     week_joined: joined, category, nc_active: true, center_id: D.center?.id || 1,
-  }).select().single();
+  }, D);
   if (error) { setError(`Not saved: ${error.message}`); return false; }
   await supabase.from('category_history').insert({ person_id: data.id, category, since: joined || todayIso(), note: 'Registered' });
   // present on their first Sunday – or, for someone from before the records, on the Sunday being marked
@@ -147,25 +153,37 @@ export function NewPersonSheet({ D, defaultSunday, createRoll, setError, onClose
   const [f, setF] = useState({ name: '', phone: '+251', invited_by: '', invited_by_id: null, week_joined: defaultSunday, category: 'New Comer', gender: '', present: true });
   const [busy, setBusy] = useState(false);
   const sundays = useMemo(recentSundays, []);
-  const similar = f.name.trim().length > 1 ? findPeople(f.name, D.people, 5) : [];
+  const twins = f.name.trim().length > 1 ? sameName({ ...f, phone: f.phone === '+251' ? '' : f.phone }, D.people) : [];
+  const same = twins.find((x) => x.v === 'same');
+  const unsure = !same && twins.find((x) => x.v === 'maybe');
+  const similar = f.name.trim().length > 1 && !twins.length ? findPeople(f.name, D.people, 5) : [];
+  const [sure, setSure] = useState(false);
+  const who = (p) => [p.invited_by && `invited by ${p.invited_by}`, p.phone && p.phone].filter(Boolean).join(', ');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <Sheet title="Register someone" onClose={onClose}>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault(); if (!f.name.trim()) return;
         setBusy(true);
-        const ok = await registerPerson({ D, draft: { ...f, present_on: defaultSunday }, createRoll, setError });
+        if (same || (unsure && !sure)) return;
+        const ok = await registerPerson({ D, draft: { ...f, present_on: defaultSunday, force: !!unsure }, createRoll, setError });
         setBusy(false); if (ok) onDone();
       }}>
         <div className="row2">
           <label>Name<input autoFocus value={f.name} onChange={set('name')} required /></label>
           <label>Sex<select value={f.gender} onChange={set('gender')}><option value="">—</option><option value="M">Male</option><option value="F">Female</option></select></label>
         </div>
-        {similar.length > 0 && <p className="small muted" style={{ margin: 0 }}>Already on the list: {similar.map(({ p }) => p.name).join(', ')}. If it’s a different person, add who invited them, e.g. “Nati (eneyew)”.</p>}
+        {similar.length > 0 && <p className="small muted" style={{ margin: 0 }}>Similar names on the list: {similar.map(({ p }) => p.name).join(', ')}. A different person is fine – their phone or who invited them tells them apart.</p>}
+        {twins.filter((x) => x.v === 'different').length > 0 && !same && !unsure && <p className="small muted" style={{ margin: 0 }}>Same name as {twins.map(({ p }) => `${p.name}${who(p) ? ` (${who(p)})` : ''}`).join('; ')} – a different person, because the phone or who invited them is different.</p>}
         <div className="row2">
           <label>Phone<input inputMode="tel" value={f.phone} onChange={set('phone')} /></label>
           <label>Invited by<PersonInput value={f.invited_by} people={D.people} placeholder="Who brought them" onChange={(t, id) => setF({ ...f, invited_by: t, invited_by_id: id })} /></label>
         </div>
+        {same && <div className="banner err" style={{ margin: 0 }}><b>{same.p.name}</b> is already on the list with the same {[same.p.phone && 'phone', same.p.invited_by && 'inviter'].filter(Boolean).join(' and ')}{who(same.p) ? ` (${who(same.p)})` : ''}. It’s the same person, so they are not registered again – mark them present on the Sunday sheet instead.</div>}
+        {unsure && <div className="banner warn" style={{ margin: 0 }}>
+          <b>{unsure.p.name}</b> is already on the list{who(unsure.p) ? ` (${who(unsure.p)})` : ''}. Add this person’s phone or who invited them so the two can be told apart.
+          <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> It’s a different person – register anyway</label>
+        </div>}
         <div className="row2">
           <label>Group<select value={f.category} onChange={set('category')}>{REG_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
           <label>First Sunday
@@ -177,7 +195,7 @@ export function NewPersonSheet({ D, defaultSunday, createRoll, setError, onClose
         </div>
         {(f.week_joined || defaultSunday) && <label className="check"><input type="checkbox" checked={f.present} onChange={(e) => setF({ ...f, present: e.target.checked })} /> Mark them present on {etLabel(f.week_joined || defaultSunday)}{!f.week_joined && ' (the Sunday being marked)'}</label>}
         <p className="muted small" style={{ margin: 0 }}>New comers start active. Full profile details can be filled in on the People page.</p>
-        <button className="btn lime wide" disabled={busy}>{busy ? 'Registering…' : 'Register'}</button>
+        <button className="btn lime wide" disabled={busy || !!same || (!!unsure && !sure)}>{busy ? 'Registering…' : 'Register'}</button>
       </form>
     </Sheet>
   );

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { etLabel } from '../lib/ethiopian';
-import { CATEGORIES, ONE, JOIN_WAYS } from '../lib/stats';
-import { changeGroup } from '../lib/changes';
+import { CATEGORIES, ONE, JOIN_WAYS, ncActiveNow } from '../lib/stats';
+import { changeGroup, setNewComerActive } from '../lib/changes';
 import { Sheet, CAT_COLOR } from './common';
 
 /* Change someone's group; the old group stays in their history. */
@@ -12,6 +12,14 @@ export default function GroupSheet({ p, to: initial, idx, latest, history = [], 
   const [how, setHow] = useState(JOIN_WAYS[0]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const isNc = p.category === 'New Comer';
+  const ncNow = isNc && ncActiveNow(p, idx, latest);
+  async function switchActive(active) {
+    if (active === ncNow) return;
+    setBusy(true);
+    try { await setNewComerActive(p, active, latest); onDone(); }
+    catch (e) { setError(`Not saved: ${e.message}`); setBusy(false); }
+  }
   const mine = history.filter((h) => h.person_id === p.id).sort((a, b) => (a.since < b.since ? 1 : -1));
   async function save() {
     setBusy(true);
@@ -22,6 +30,15 @@ export default function GroupSheet({ p, to: initial, idx, latest, history = [], 
   return (
     <Sheet title={`Change group · ${p.name}`} onClose={onClose}>
       <div className="form">
+        {isNc && (
+          <div className="nc-switch" style={{ margin: 0 }}>
+            <div><b>New comer status</b><span className="small muted">From {etLabel(latest)} on; then 4 absences in a row → inactive, 3 Sundays in a row → active.</span></div>
+            <div className="seg" role="group" aria-label="New comer status">
+              <button type="button" className={ncNow ? 'on' : ''} aria-pressed={ncNow} disabled={busy} onClick={() => switchActive(true)}>Active</button>
+              <button type="button" className={!ncNow ? 'on' : ''} aria-pressed={!ncNow} disabled={busy} onClick={() => switchActive(false)}>Inactive</button>
+            </div>
+          </div>
+        )}
         <div className="group-pick">
           {CATEGORIES.map((c) => (
             <button key={c} type="button" className={to === c ? 'on' : ''} style={{ '--c': CAT_COLOR[c] }} onClick={() => setTo(c)}>

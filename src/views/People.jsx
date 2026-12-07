@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, semesterOf, semName, todayIso } from '../lib/ethiopian';
-import { CATEGORIES, ONE, SHORT, stageOf, STAGE_LABEL } from '../lib/stats';
+import { CATEGORIES, ONE, SHORT, stageOf, STAGE_LABEL, ncActiveNow } from '../lib/stats';
 import { setResponsible } from '../lib/changes';
 import { ageOf, stayText, notesWithoutStay, stayNote } from '../lib/exports';
 import { bestMatch } from '../lib/names';
@@ -141,7 +141,7 @@ export default function People({ D, idx, latest, perm, openPerson, createRoll, r
                 <td>
                   <button className="group-btn" disabled={!perm.manage} onClick={() => setGroup(p)} style={{ '--c': CAT_COLOR[p.category] || 'var(--line)' }}>
                     <span className="dot" style={{ background: CAT_COLOR[p.category] || 'var(--line)' }} />{ONE[p.category] || '—'}
-                    {p.category === 'New Comer' && <small>{p.nc_active ? 'active' : 'inactive'}</small>}
+                    {p.category === 'New Comer' && <small>{ncActiveNow(p, idx, latest) ? 'active' : 'inactive'}</small>}
                     {stageOf(p) && <small>{STAGE_LABEL[stageOf(p)].split(' ')[0].toLowerCase()}</small>}
                   </button>
                 </td>

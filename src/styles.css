@@ -1354,3 +1354,34 @@ input[type=date][value=""]:focus::-webkit-datetime-edit { color: var(--text); }
 .shell.hq .menubar button:hover { background: rgba(255, 255, 255, .1); }
 .shell.hq .menubar button.on { background: var(--lime); color: var(--hq-ink); }
 .shell.hq .brand-sub, .shell.hq .hq-sub { color: #a9bfb2; }
+
+/* person sheet: switch a new comer active / inactive by hand */
+.nc-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 12px; }
+.nc-switch > div:first-child { display: grid; gap: 2px; min-width: 200px; flex: 1; }
+
+/* HQ › Plans › Monthly: one month of every center as a table */
+.mm-dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; margin-right: 6px; }
+.mm-dot.sunday, .mm-type.sunday::before { background: #2a78d6; }
+.mm-dot.plan, .mm-type.plan::before { background: var(--lime-2); }
+.mm-dot.event, .mm-type.event::before { background: var(--sun); }
+.mm-dot.hq, .mm-type.hq::before { background: var(--hq-ink, #0f1f17); box-shadow: 0 0 0 1.5px #fff; }
+.mm-type { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.mm-type::before { content: ''; width: 8px; height: 8px; border-radius: 2px; }
+.mm-table td { vertical-align: top; }
+.mm-table td.mm-date { white-space: nowrap; }
+.mm-date b, .mm-what { display: block; }
+.mm-date .tiny, .mm-what .tiny { display: block; margin-top: 2px; }
+.mm-what { min-width: 200px; font-weight: 600; }
+.mm-note { min-width: 140px; max-width: 280px; }
+.mm-status { font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.mm-status.ok { color: var(--present); }
+.mm-status.bad { color: var(--absent); }
+.mm-status.warn { color: var(--warn); }
+.mm-status.muted { color: var(--muted); }
+.mm-table tr.mm-group td { background: var(--line-2); font-weight: 800; padding-top: 7px; padding-bottom: 7px; }
+@media (max-width: 600px) { .mm-table { font-size: .8rem; } .mm-what { min-width: 160px; } }
+
+/* App admin › Users: invite an HQ person */
+.invite-how { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: grid; gap: 6px; }
+.invite-how legend { font-size: .78rem; font-weight: 700; color: var(--muted); padding: 0 4px; }
+.invite-msg { width: 100%; margin: 6px 0 8px; font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); resize: vertical; }

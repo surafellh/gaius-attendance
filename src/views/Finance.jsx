@@ -41,7 +41,7 @@ function CenterInfo({ D, perm, reload, setError, idx, latest, summaries }) {
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setSaved(false); };
   const leaders = D.people.filter((p) => p.category === 'Leader' && !p.archived).length;
   const members = D.people.filter((p) => p.category === 'Member' && !p.archived).length;
-  const ncs = D.people.filter((p) => p.category === 'New Comer' && !p.archived && p.nc_active).length;
+  const ncs = D.people.filter((p) => p.category === 'New Comer' && !p.archived && p.nc_active !== false).length;
   const sem = semesterOf(latest);
   const semHeld = idx.held.filter((s) => s >= semesterStart(sem) && s <= latest);
   const avg = semHeld.length ? semHeld.reduce((n, s) => n + summaries[s].present, 0) / semHeld.length : null;

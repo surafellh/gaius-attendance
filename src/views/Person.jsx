@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, fmtGreg, groupByMonth, sundaysOf, semesterOf, semesterStart, SEMESTERS, ET_MONTHS_AM, semName } from '../lib/ethiopian';
-import { CATEGORIES, ONE, pct, personFacts, stageOf, STAGE_LABEL } from '../lib/stats';
+import { CATEGORIES, ONE, pct, personFacts, stageOf, STAGE_LABEL, ncActiveNow } from '../lib/stats';
 import { Sheet, Initials, Icon, CAT_COLOR, telLink } from './common';
 import { ProfileForm } from './Profiles';
 import LeaderStage from './LeaderStage';
-import { changeGroup, setResponsible } from '../lib/changes';
+import { changeGroup, setResponsible, setNewComerActive } from '../lib/changes';
 import GroupSheet from './GroupSheet';
 import { ageOf } from '../lib/exports';
 
@@ -15,6 +15,7 @@ export default function PersonSheet({ person: p, onClose, idx, latest, today, D,
   const [editProfile, setEditProfile] = useState(false);
   const [manage, setManage] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const marks = idx.byPerson[p.id] || {};
   const f = personFacts(p, marks, idx.held, latest, semesterStart(semesterOf(latest)));
   const s = sundaysOf(sem);
@@ -26,6 +27,15 @@ export default function PersonSheet({ person: p, onClose, idx, latest, today, D,
   const leaders = D.people.filter((x) => ['Leader', 'Senior Leader'].includes(x.category) && !x.archived);
   const tel = telLink(p.phone);
   const si = SEMESTERS.indexOf(sem);
+  const isNc = p.category === 'New Comer';
+  const ncNow = isNc && ncActiveNow(p, idx, latest);
+  async function switchActive(active) {
+    if (active === ncNow || switching) return;
+    setSwitching(true);
+    try { await setNewComerActive(p, active, latest); reload(); }
+    catch (e) { setError(`Not saved: ${e.message}`); }
+    setSwitching(false);
+  }
 
   return (
     <Sheet onClose={onClose} head={
@@ -35,7 +45,7 @@ export default function PersonSheet({ person: p, onClose, idx, latest, today, D,
           <h3>{p.name}</h3>
           <div className="pmeta">
             <span className="dot" style={{ background: CAT_COLOR[p.category] }} />{ONE[p.category] || 'No group'}
-            {p.category === 'New Comer' && <span className={`tag ${p.nc_active ? 'ok' : ''}`}>{p.nc_active ? 'active' : 'inactive'}</span>}
+            {isNc && <span className={`tag ${ncNow ? 'ok' : ''}`}>{ncNow ? 'active' : 'inactive'}</span>}
             {f.promising && <span className="tag lime">promising</span>}
             {stageOf(p) && <span className="tag sun"><Icon.star width="11" height="11" /> {STAGE_LABEL[stageOf(p)].toLowerCase()}</span>}
             {p.archived && <span className="tag bad">left</span>}
@@ -54,6 +64,19 @@ export default function PersonSheet({ person: p, onClose, idx, latest, today, D,
         {perm.mark && <button className="btn ghost small" onClick={() => setEditProfile(true)}><Icon.edit width="16" height="16" /> Edit profile</button>}
         {tel && <a className="btn ghost small" href={tel}><Icon.phone width="16" height="16" /> Call</a>}
       </div>
+
+      {isNc && perm.mark && (
+        <div className="nc-switch">
+          <div>
+            <b>New comer status</b>
+            <span className="small muted">From {etLabel(latest)} on. After that the usual rule carries on: 4 absences in a row → inactive, 3 Sundays in a row → active.</span>
+          </div>
+          <div className="seg" role="group" aria-label="New comer status">
+            <button className={ncNow ? 'on' : ''} aria-pressed={ncNow} disabled={switching} onClick={() => switchActive(true)}>Active</button>
+            <button className={!ncNow ? 'on' : ''} aria-pressed={!ncNow} disabled={switching} onClick={() => switchActive(false)}>Inactive</button>
+          </div>
+        </div>
+      )}
 
       <dl className="kv">
         <dt>Phone</dt><dd>{tel ? <a href={tel}>{p.phone}</a> : <span className="faint">not saved</span>}</dd>

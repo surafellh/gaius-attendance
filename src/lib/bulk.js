@@ -91,7 +91,7 @@ export const PROGRAM_HOW = [
 
 /* ── readers ─────────────────────────────────────────────────────────────────────────────── */
 /* existing: [{ id, name }] · matchName(name) → person or null (the page passes the app's matcher) */
-export function readPeople(aoa, { existing = [], matchName = () => null } = {}) {
+export function readPeople(aoa, { existing = [], matchName = () => null, same = () => true } = {}) {
   const t = table(aoa, 'name');
   if (!t) return { error: 'The sheet needs a “Name” column – use the template.', rows: [] };
   const c = (n) => at(t.head, n);
@@ -111,7 +111,10 @@ export function readPeople(aoa, { existing = [], matchName = () => null } = {}) 
     if (!phoneOk) errors.push('phone looks wrong');
     if (g('cat') && !cat) errors.push('unknown category');
     if (idx.joined >= 0 && clean(cells[idx.joined]) && !joined) errors.push('first Sunday is not a date');
-    const hit = name ? (existing.find((p) => norm(p.name) === norm(name)) || matchName(name)) : null;
+    // the same name is the same person unless the phone or who invited them says otherwise
+    const fromSheet = { name, phone: phone || null, invited_by: g('inv') || null };
+    const cand = name ? (existing.find((p) => norm(p.name) === norm(name) && same(fromSheet, p)) || matchName(name)) : null;
+    const hit = cand && same(fromSheet, cand) ? cand : null;
     const dup = name && seen.has(norm(name)); if (name) seen.add(norm(name));
     if (dup) errors.push('appears twice in the sheet');
     const data = { name, full_name: g('full') || null, phone: phone || null, category: cat, week_joined: joined,

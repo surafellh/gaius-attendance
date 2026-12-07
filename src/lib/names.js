@@ -56,3 +56,31 @@ export function bestMatch(query, people) {
   if (a.s >= 100 || (a.s >= 60 && (!b || a.s - b.s >= 10))) return a.p;
   return null;
 }
+
+/* Is a new entry the same person as someone already on the list? A person is identified by their name together
+   with who invited them and their phone number – either of the last two may be missing.
+   'same'      = same name, and the phone and/or inviter that both have agree
+   'different' = same name, but the phone or the inviter differ (a different person with that name)
+   'maybe'     = same name and nothing to tell them apart
+   null        = not the same name */
+const digits = (s) => (s || '').replace(/\D/g, '').replace(/^(251|0)/, '');
+export function identity(entry, p, people = []) {
+  if (!entry?.name || plain(entry.name) !== plain(p.name)) return null;
+  let agree = 0;
+  const a = digits(entry.phone), b = digits(p.phone);
+  if (a.length >= 6 && b.length >= 6) { if (a !== b) return 'different'; agree++; }
+  const inv = (x) => {
+    if (x.invited_by_id) return `#${x.invited_by_id}`;
+    if (!x.invited_by) return '';
+    const hit = bestMatch(x.invited_by, people);
+    return hit ? `#${hit.id}` : plain(x.invited_by);
+  };
+  const ia = inv(entry), ib = inv(p);
+  if (ia && ib) { if (ia !== ib) return 'different'; agree++; }
+  return agree ? 'same' : 'maybe';
+}
+
+/* the people already on the list with the same name, each with its verdict */
+export function sameName(entry, people) {
+  return people.filter((p) => !p.archived).map((p) => ({ p, v: identity(entry, p, people) })).filter((x) => x.v);
+}

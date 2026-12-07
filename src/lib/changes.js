@@ -32,3 +32,14 @@ export async function setResponsible(p, leader, assignments) {
   }
   await supabase.from('people').update({ responsible: leader?.name || null }).eq('id', p.id);
 }
+
+/* Switch a new comer between active and inactive by hand, from Sunday `from` on. The Sundays before keep
+   what they had; from then on the usual rule carries on from the new state (4 absences → inactive,
+   3 Sundays in a row → active). nc_set_on needs v13_hq_invite_numbers.sql; without it only the flag is kept. */
+export async function setNewComerActive(p, active, from) {
+  let { error } = await supabase.from('people').update({ nc_active: active, nc_set_on: from }).eq('id', p.id);
+  if (error && /nc_set_on/.test(error.message || '')) ({ error } = await supabase.from('people').update({ nc_active: active }).eq('id', p.id));
+  if (error) throw error;
+  const { error: e2 } = await supabase.from('attendance').update({ active }).eq('person_id', p.id).eq('category', 'New Comer').gte('sunday', from);
+  if (e2) throw e2;
+}
