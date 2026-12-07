@@ -1,8 +1,14 @@
 // Reports for leaders and HQ: Excel (.xlsx) and PDF (print-ready page → "Save as PDF").
 // Reports show what leaders need – the data in the app is more complete than any report.
-import { etLabel, fmtGreg, sundaysOfMonth, monthLabel, sundaysOf, semesterStart, semesterEnd, toEthiopian, ET_MONTHS, shortEt, semName } from './ethiopian';
+import { etLabel, fmtGreg, sundaysOfMonth, monthLabel, sundaysOf, semesterStart, semesterEnd, toEthiopian, ET_MONTHS, shortEt, semName, daysBetween } from './ethiopian';
 import { pct, readiness } from './stats';
 import { trReport } from './i18n';
+
+/* a new comer in their first month (first Sunday less than 30 days before Sunday s) is counted in the total
+   of active new comers but not listed or counted as an active new comer in attendance reports */
+export const FIRST_MONTH = 30;
+const firstMonth = (ctx, r, s) => { const p = ctx.personBy[r.person_id]; return !!p?.week_joined && p.week_joined <= s && daysBetween(p.week_joined, s) < FIRST_MONTH; };
+const isNewNc = (ctx, r, s) => r.category === 'New Comer' && r.active && firstMonth(ctx, r, s);
 
 /* report groups, in order; "active" comes from that Sunday's snapshot */
 export const REPORT_CATS = [
@@ -19,8 +25,8 @@ const center = (ctx) => ctx.D.center?.name || '';
 /* one Sunday, counted only over the chosen groups */
 function sundayStats(ctx, s, cats) {
   const rows = (ctx.idx.bySunday[s] || []).filter((r) => ctx.personBy[r.person_id]);
-  const by = cats.map(([, , test]) => {
-    const g = rows.filter(test);
+  const by = cats.map(([k, , test]) => {
+    const g = rows.filter((r) => test(r) && !(k === 'Active New Comer' && isNewNc(ctx, r, s)));
     return { total: g.length, present: g.filter((r) => r.status === 'Present').length };
   });
   const present = by.reduce((n, x) => n + x.present, 0);
@@ -28,17 +34,19 @@ function sundayStats(ctx, s, cats) {
   const all = rows.filter((r) => r.status === 'Present').length;
   const core = rows.filter((r) => r.category === 'Leader' || r.category === 'Member');
   const corePresent = core.filter((r) => r.status === 'Present').length;
-  return { present, all, rate: core.length ? corePresent / core.length : null, by };
+  const fresh = rows.filter((r) => isNewNc(ctx, r, s));
+  return { present, all, rate: core.length ? corePresent / core.length : null, by, fresh: { total: fresh.length, present: fresh.filter((r) => r.status === 'Present').length } };
 }
 const held = (ctx, sundays) => sundays.filter((s) => ctx.idx.heldSet.has(s));
 
 export function summaryTable(ctx, sundays, cats) {
-  const head = ['Sunday', 'Date', 'Program', 'Topic', 'Teacher / minister', 'Total present', 'Leaders & members rate', ...cats.map(([, l]) => l)];
+  const nc = cats.some(([k]) => k === 'Active New Comer');
+  const head = ['Sunday', 'Date', 'Program', 'Topic', 'Teacher / minister', 'Total present', 'Leaders & members rate', ...cats.map(([, l]) => l), ...(nc ? ['New comers in their first month'] : [])];
   const body = sundays.filter((s) => ctx.idx.heldSet.has(s) || ctx.progBy[s]).map((s) => {
     const p = ctx.progBy[s] || {};
     const st = sundayStats(ctx, s, cats);
     const on = ctx.idx.heldSet.has(s);
-    return [etLabel(s), fmtGreg(s), p.kind || '', p.topic || '', p.minister || '', on ? st.all : '', on ? pct(st.rate) : '', ...st.by.map((x) => (on ? x.present : ''))];
+    return [etLabel(s), fmtGreg(s), p.kind || '', p.topic || '', p.minister || '', on ? st.all : '', on ? pct(st.rate) : '', ...st.by.map((x) => (on ? x.present : '')), ...(nc ? [on ? st.fresh.present : ''] : [])];
   });
   return { name: 'Summary', head, body };
 }
@@ -49,10 +57,16 @@ export function gridTable(ctx, sundays, cats) {
   const last = hs[hs.length - 1];
   const body = [];
   for (const [k, label, test] of cats) {
-    const rows = (ctx.idx.bySunday[last] || []).filter((r) => ctx.personBy[r.person_id] && test(r)).map((r) => ctx.personBy[r.person_id])
+    const all = (ctx.idx.bySunday[last] || []).filter((r) => ctx.personBy[r.person_id] && test(r));
+    const fresh = k === 'Active New Comer' ? all.filter((r) => isNewNc(ctx, r, last)) : [];
+    if (fresh.length) {
+      // the total at the top; the ones in their first month are not listed
+      body.unshift({ group: `Active new comers: ${all.length} in total – ${all.length - fresh.length} listed below; ${fresh.length} who started coming in the last month (since ${etLabel(fresh.map((r) => ctx.personBy[r.person_id].week_joined).sort()[0])}) are not listed` });
+    }
+    const rows = all.filter((r) => !fresh.includes(r)).map((r) => ctx.personBy[r.person_id])
       .sort((a, b) => (k === 'Active New Comer' ? (a.week_joined || '').localeCompare(b.week_joined || '') : 0) || (a.sn ?? 1e9) - (b.sn ?? 1e9));
     if (!rows.length) continue;
-    body.push({ group: `${label} (${rows.length})` });
+    body.push({ group: `${label} (${rows.length}${fresh.length ? ` of ${all.length} – ${fresh.length} in their first month not listed` : ''})` });
     rows.forEach((p, i) => {
       const marks = hs.map((s) => { const st = ctx.idx.byPerson[p.id]?.[s]?.status; return st === 'Present' ? 'P' : st === 'Absent' ? 'A' : ''; });
       const pres = marks.filter((m) => m === 'P').length, tot = marks.filter(Boolean).length;
@@ -113,7 +127,8 @@ export function semesterReport(ctx, sem, keys) {
     const pres = hs.map((s) => st[s].by[i].present);
     const rate = hs.map((s) => (st[s].by[i].total ? st[s].by[i].present / st[s].by[i].total : null)).filter((v) => v != null);
     return [l, last ? st[last].by[i].total : '', one(avg(pres)), pct(avg(rate))];
-  }) };
+  }).concat(cats.some(([k]) => k === 'Active New Comer') ? [['New comers in their first month (not in active new comers)', last ? st[last].fresh.total : '',
+    one(avg(hs.map((s) => st[s].fresh.present))), pct(avg(hs.map((s) => (st[s].fresh.total ? st[s].fresh.present / st[s].fresh.total : null)).filter((v) => v != null)))]] : []) };
   const months = [];
   for (const s of hs) { const e = toEthiopian(s); let m = months[months.length - 1]; if (!m || m.month !== e.month) { m = { month: e.month, list: [] }; months.push(m); } m.list.push(s); }
   const byMonth = { name: 'By month', head: ['Month', 'Sundays', 'Average total present', 'Leaders & members rate', ...cats.map(([, l]) => l)], body: months.map((m) => [
