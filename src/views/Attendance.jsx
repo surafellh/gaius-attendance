@@ -4,6 +4,7 @@ import { etLabel, fmtGreg, sundaysOfMonth, monthOf, addMonths, monthLabel, ET_MO
 import { pct, weekSummary } from '../lib/stats';
 import { Icon, Sheet, CAT_COLOR, CalendarSheet, MiniDots } from './common';
 import { FollowCards } from './FollowUp';
+import { DlButton } from './TableDownload';
 import { NewPersonSheet } from './Register';
 import { parseReport } from '../lib/report';
 
@@ -115,7 +116,8 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
         primary={perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Register</button>} />
 
       {hq && <FollowCards idx={idx} latest={latest} personBy={personBy} openPerson={openPerson} />}
-      <div className="att-card">
+      <div className="att-card" data-dl-scope="" data-dl-title={`Sunday sheet – ${monthLabel(month)}`}>
+        <div className="tdl-bar" data-dl-own=""><DlButton /></div>
         <div className="grid-wrap">
           <table className="att">
             <thead>
@@ -125,7 +127,7 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
                 {sundays.map((s) => {
                   const p = progBy[s]; const e = toEthiopian(s);
                   return (
-                    <th key={s}>
+                    <th key={s} data-dl={etLabel(s)}>
                       <button className={`colhead ${s === latest ? 'sel' : ''} ${s > today ? 'future' : ''}`} onClick={() => setProgFor(s)} aria-label={`Program for ${etLabel(s, true)}`}>
                         <b>{e.day}</b><small>{fmtGreg(s)}</small>
                         <span className={`kind ${p?.kind === 'No meeting' ? 'none' : p?.kind ? 'set' : ''}`}>{p?.kind ? p.kind.split(' ')[0] : '+ program'}</span>
@@ -143,7 +145,7 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
                 if (!list?.length) return null;
                 const collapsed = open[k] === false && !q;
                 return [
-                  <tr key={k} className="group-row" style={{ '--gc': CAT_COLOR[k] }}>
+                  <tr key={k} className="group-row" style={{ '--gc': CAT_COLOR[k] }} data-dl-group={`${label} (${list.length})`}>
                     <td className="sncol" />
                     <td className="namecol">
                       <button className="gname" onClick={() => setOpen((o) => ({ ...o, [k]: o[k] === false }))} aria-expanded={!collapsed}>
@@ -163,7 +165,7 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
                     return (
                       <tr key={x.p.id} className={k.startsWith('Inactive') || (k === 'New Comer' && !x.active) ? 'inactive-row' : ''}>
                         <td className="sncol">{i + 1}</td>
-                        <td className="namecol">
+                        <td className="namecol" data-dl={x.p.name + (k === 'New Comer' ? (x.active ? ' (active)' : ' (inactive)') : '')}>
                           <button className="pname-cell" style={{ '--band-c': CAT_COLOR[k === 'New Comer' && !x.active ? 'Inactive New Comer' : k] }} onClick={() => openPerson(x.p.id)}>
                             <span className="pn"><span className="pn-t">{x.p.name}</span>{k === 'New Comer' && <span className={`nc-tag ${x.active ? 'on' : ''}`}>{x.active ? 'active' : 'inactive'}</span>}</span>
                             <MiniDots statuses={semHeld.filter((d) => d <= today).map((d) => statusOf(x, d) ?? idx.byPerson[x.p.id]?.[d]?.status)} />
@@ -178,7 +180,7 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
                           const auto = st === 'Absent' && r.category === 'New Comer' && !r.active;
                           const disabled = !perm.mark || s > today || progBy[s]?.kind === 'No meeting';
                           return (
-                            <td key={s}>
+                            <td key={s} data-dl={st === 'Present' ? 'P' : st === 'Absent' ? 'A' : ''}>
                               <span className={`cell ${st === 'Present' ? 'P' : st === 'Absent' ? (auto ? 'A auto' : 'A') : 'E'} ${disabled ? 'off' : ''} ${changed ? 'chg' : ''}`}>
                                 <span>{st === 'Present' ? '✓' : st === 'Absent' ? '✕' : ''}</span>
                                 {(r.called || r.reason) && <i className="flag" title={r.reason || 'Called'} />}

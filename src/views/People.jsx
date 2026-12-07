@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, semesterOf, semName, todayIso } from '../lib/ethiopian';
+import { DlButton } from './TableDownload';
 import { CATEGORIES, ONE, SHORT, stageOf, STAGE_LABEL, ncActiveNow } from '../lib/stats';
 import { setResponsible } from '../lib/changes';
 import { ageOf, stayText, notesWithoutStay, stayNote } from '../lib/exports';
@@ -39,6 +40,7 @@ export default function People({ D, idx, latest, perm, openPerson, createRoll, r
   const [showLeft, setShowLeft] = useState(false);
   const [adding, setAdding] = useState(false);
   const [panel, setPanel] = useState(null);
+  const gridRef = useRef(null);
   const [group, setGroup] = useState(null);
   const [saved, setSaved] = useState('');
   const [fill, setFill] = useState(false);
@@ -118,7 +120,8 @@ export default function People({ D, idx, latest, perm, openPerson, createRoll, r
         </div>
       </div>
 
-      <div className="sheet-grid">
+      <div className="tdl-bar" data-dl-own=""><DlButton scope={gridRef} title="People" /></div>
+      <div className="sheet-grid" ref={gridRef}>
         <table className="xl">
           <thead>
             <tr>

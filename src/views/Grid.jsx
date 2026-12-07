@@ -60,7 +60,7 @@ export default function Grid({ columns, rows, onSave, onAdd, onDelete, canEdit, 
           ))}
           {rows.length === 0 && !canEdit && <tr><td colSpan={columns.length} className="muted small" style={{ padding: 14 }}>{empty}</td></tr>}
           {canEdit && onAdd && (
-            <tr className="ge-new">
+            <tr className="ge-new" data-dl-skip="">
               {columns.map((c) => <td key={c.key}>{c.ro ? null : cell(c, {}, true)}</td>)}
               <td><button className="btn lime small" disabled={!ready || busy} onClick={add} title={addLabel} aria-label={addLabel}><Icon.plus width="16" height="16" /></button></td>
             </tr>

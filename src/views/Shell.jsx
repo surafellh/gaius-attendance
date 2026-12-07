@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './common';
 import { locate } from '../lib/nav';
+import { AutoTableDownloads } from './TableDownload';
 
 /* The frame of every screen, center side and HQ side alike:
    · top bar: the sections (Home, Attendance, People, Plans, Finance…) and the tools that work everywhere
@@ -20,6 +21,7 @@ export default function Shell({ hq, tree, page, sub, onGo, brand, tools, banner,
   const here = locate(tree, page, sub);
   const go = (p, s) => { onGo(p, s); window.scrollTo(0, 0); };
   const row = useRef(null);
+  const mainRef = useRef(null);
   // on a phone the tab row scrolls sideways: keep the open tab in view
   useEffect(() => { row.current?.querySelector('button.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [page, sub]);
   const menu = tree.filter((s) => !s.header);           // Messages and App admin open from the top-bar icons
@@ -65,7 +67,7 @@ export default function Shell({ hq, tree, page, sub, onGo, brand, tools, banner,
           </div>
         </div>
       )}
-      <main data-lang={lang}>
+      <main data-lang={lang} ref={mainRef}>
         {intro && here && (
           <div className="page-intro">
             <h1 className="page-title">{here.page.label}{here.sub ? <span className="crumb-sub"> › {here.sub.label}</span> : null}</h1>
@@ -73,6 +75,7 @@ export default function Shell({ hq, tree, page, sub, onGo, brand, tools, banner,
           </div>
         )}
         {children}
+        <AutoTableDownloads root={mainRef} />
       </main>
       {overlays}
     </div>
