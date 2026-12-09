@@ -5,8 +5,7 @@ import { WeekPicker, Icon, Initials, CAT_COLOR, MiniDots, telLink } from './comm
 
 // who is on each list, in one line under its title
 const RULE = {
-  dropped: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays. One-time comers are on their own list.`,
-  consistent: 'Of those who came last Sunday and missed this one: the ones who had come 4+ Sundays in a row.',
+  dropped: `“Was consistent” marks those who had come 4 or more Sundays in a row. New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays. One-time comers are on their own list.`,
   two: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays.`,
   three: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays.`,
   four: `Their last Sunday was in this semester. New comers who were ever regular – 2 Sundays in a row or 3+ Sundays at any time. Informal members only if they came at least once in the last ${Math.round(RECENT_DAYS / 30)} months.`,
@@ -15,10 +14,10 @@ const RULE = {
 };
 const GROUPS = ['Leader', 'Member', 'Active Informal Member', 'Active New Comer', 'Inactive New Comer'];
 
-export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, personBy, saveMark, openPerson, perm }) {
+export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, calInfo, D, personBy, saveMark, openPerson, perm }) {
   const leaderName = (a) => (a.leader_id && personBy[a.leader_id]?.name) || a.leader_name || '—';
   const sel = week || latest;
-  const [list, setList] = useState('dropped');
+  const [list, setList] = useState(set === 'other' ? 'four' : 'dropped');
   const [group, setGroup] = useState('All');
   const [openLeader, setOpenLeader] = useState(null);
   const hi = idx.held.indexOf(sel);
@@ -45,7 +44,10 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
     { key: 'inactive', label: 'New comers who went inactive this month', accent: 'var(--c-newcomer)', test: (x) => x.r.category === 'New Comer' && !x.r.active && x.wasActive },
     { key: 'promising', label: 'Promising new comers to encourage', accent: 'var(--lime-2)', test: (x) => x.f.promising },
   ];
-  const active = LISTS.find((l) => l.key === list);
+  // Calls: this week's calls and promising new comers. Other lists: long absences, one-time comers, gone inactive.
+  const KEYS = set === 'other' ? ['four', 'fourOld', 'once', 'inactive'] : ['dropped', 'two', 'three', 'promising'];
+  const CARDS = KEYS.map((k) => LISTS.find((l) => l.key === k));
+  const active = CARDS.find((l) => l.key === list) || CARDS[0];
   const shown = pool(active).filter(active.test).filter((x) => group === 'All' || groupOfRow(x.r) === group)
     .sort((a, b) => (active.key === 'once' ? (b.f.lastSeen || '').localeCompare(a.f.lastSeen || '') : 0) || (b.f.consistent - a.f.consistent) || (b.f.streak - a.f.streak) || GROUPS.indexOf(groupOfRow(a.r)) - GROUPS.indexOf(groupOfRow(b.r)) || a.p.name.localeCompare(b.p.name));
   const calledCount = shown.filter((x) => x.r.called).length;
@@ -72,8 +74,8 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
       <WeekPicker value={week} latest={latest} onChange={setWeek} held={idx.held} info={calInfo} allowLatest />
 
       <div className="fu-cards" role="tablist" aria-label="Follow-up lists">
-        {LISTS.map((l) => (
-          <button key={l.key} role="tab" aria-selected={list === l.key} className={`fu-card ${list === l.key ? 'on' : ''}`} style={{ '--accent': l.accent }} onClick={() => setList(l.key)}>
+        {CARDS.map((l) => (
+          <button key={l.key} role="tab" aria-selected={active.key === l.key} className={`fu-card ${active.key === l.key ? 'on' : ''}`} style={{ '--accent': l.accent }} onClick={() => setList(l.key)}>
             <b>{pool(l).filter(l.test).length}</b><span>{l.label}</span>
           </button>
         ))}
@@ -100,7 +102,7 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
         {shown.length === 0 ? <div className="empty">Nobody here for {etLabel(sel)}.</div> : shown.map((x) => <Row key={x.p.id} x={x} sel={active.all ? x.r.sunday || idx.held[idx.held.length - 1] : sel} saveMark={saveMark} openPerson={openPerson} canMark={perm.mark} />)}
       </section>
 
-      <div className="dash-grid">
+      {set !== 'other' && <div className="dash-grid">
         <section className="card">
           <div className="card-head"><div><div className="card-title">By responsible leader</div><div className="card-sub">Who each leader follows up, absences on {etLabel(sel)} and calls made.</div></div></div>
           {byLeader.length === 0 && <p className="muted small">No responsible persons assigned yet. Assign them from a person's card (Manage).</p>}
@@ -122,7 +124,7 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
             <ul className="hist">{reasons.map((x) => <li key={x.p.id}><button className="link" style={{ padding: 0 }} onClick={() => openPerson(x.p.id)}>{x.p.name}</button><span className="muted">{x.r.reason}</span></li>)}</ul>
           )}
         </section>
-      </div>
+      </div>}
       <p className="muted tiny">Inactive informal members and inactive new comers are not in the absence lists; leaders still call them, but they don't weigh on the attendance rate.</p>
     </div>
   );
@@ -139,7 +141,7 @@ function Row({ x, sel, saveMark, openPerson, canMark }) {
         <span className="pmeta">
           <span>{SHORT[g]}</span>
           {x.p.responsible && x.r.category !== 'New Comer' && <span>with {x.p.responsible}</span>}
-          {x.f.consistent && x.f.thisWeek === 'Absent' && <span className="tag bad">was consistent</span>}
+          {x.f.consistent && x.f.thisWeek === 'Absent' && <span className="tag bad" title="Had come 4 or more Sundays in a row">was consistent · 4+ in a row</span>}
           {x.f.streak >= 2 && <span className="tag">{x.f.streak} weeks</span>}
           {x.r.category === 'New Comer' && (x.f.visits === 1 ? <span className="tag">came once · {etLabel(x.f.lastSeen)}</span> : <span>{pct(x.f.sinceRate)} since first visit</span>)}
           <MiniDots statuses={x.dots} />
@@ -169,7 +171,7 @@ export function FollowCards({ idx, latest, personBy, openPerson }) {
     const marks = idx.byPerson[p.id] || {};
     return { p, r, f: personFacts(p, marks, idx.held, sel, semStart), dots: last6.map((s) => marks[s]?.status) };
   }), [idx, sel, personBy, semStart, last6.join()]); // eslint-disable-line
-  const LISTS = CALL_LISTS.filter((l) => !l.center);
+  const LISTS = CALL_LISTS.filter((l) => !l.center && l.key !== 'consistent');
   const cur = LISTS.find((l) => l.key === open);
   return (
     <section className="card">
@@ -188,7 +190,7 @@ export function FollowCards({ idx, latest, personBy, openPerson }) {
               <Initials name={x.p.name} category={x.r.category} />
               <button className="pinfo" onClick={() => openPerson(x.p.id)}>
                 <span className="pname">{x.p.name}</span>
-                <span className="pmeta"><span>{SHORT[groupOfRow(x.r)]}</span>{x.f.consistent && x.f.thisWeek === 'Absent' && <span className="tag bad">was consistent</span>}{x.f.streak >= 2 && <span className="tag">{x.f.streak} weeks</span>}<MiniDots statuses={x.dots} /></span>
+                <span className="pmeta"><span>{SHORT[groupOfRow(x.r)]}</span>{x.f.consistent && x.f.thisWeek === 'Absent' && <span className="tag bad" title="Had come 4 or more Sundays in a row">was consistent · 4+ in a row</span>}{x.f.streak >= 2 && <span className="tag">{x.f.streak} weeks</span>}<MiniDots statuses={x.dots} /></span>
               </button>
             </div>
           ))}

@@ -71,7 +71,7 @@ export function promising(x, n = 5) {
 }
 
 // HQ follows leaders, members and informal members only – the same lists as the center's Calls page
-export const FOLLOW_LISTS = CALL_LISTS.filter((l) => !l.center);
+export const FOLLOW_LISTS = CALL_LISTS.filter((l) => !l.center && l.key !== 'consistent');
 
 /* everything dated between from and to: HQ activities, HQ and center events, every center's planned dates (no done / not done) */
 export function agenda(R, from, to) {

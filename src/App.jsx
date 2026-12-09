@@ -362,6 +362,7 @@ function Main({ profile: realProfile }) {
             {tab2 === 'home' && <Dashboard {...ctx} />}
             {tab2 === 'attendance' && <Attendance {...ctx} />}
             {tab2 === 'calls' && <FollowUp {...ctx} />}
+            {tab2 === 'callsmore' && <FollowUp {...ctx} set="other" key="other" />}
             {tab2 === 'people' && <People {...ctx} />}
             {tab2 === 'bulk' && <Bulk {...ctx} />}
             {tab2 === 'departments' && <Departments {...ctx} />}

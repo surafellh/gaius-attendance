@@ -25,12 +25,13 @@ export function adminSubs(perm, admin) {
 
 export function centerTree(perm, center, { admin, alerts = 0, unread = 0 } = {}) {
   const on = (k) => featureOn(center, k);
-  const keep = (p) => p && on(p.key);
+  const keep = (p) => p && on(p.feature || p.key);
   const sections = [
     { key: 'home', label: 'Home', icon: 'home', pages: [P('home', 'Dashboard', 'How the center is doing: the latest Sunday, follow-up, programs and charts.')] },
     { key: 'att', label: 'Attendance', icon: 'check', badge: perm.hqView ? 0 : alerts, pages: [
       P('attendance', 'Sunday sheet', 'Who came each Sunday. Choose Present or Absent, then Save.'),
-      !perm.hqView && { ...P('calls', 'Calls', 'Who to call this week, and the calls already made.'), badge: alerts },
+      !perm.hqView && { ...P('calls', 'Calls', 'Who to call this week: came last Sunday and missed this one, missed 2 or 3 in a row, and promising new comers.'), badge: alerts },
+      !perm.hqView && { ...P('callsmore', 'Other lists', 'Missed 4+ in a row (this semester and earlier), new comers who came only once, and new comers who went inactive.'), feature: 'calls' },
     ].filter(keep) },
     { key: 'people', label: 'People', icon: 'people', pages: [
       P('people', 'Everyone', 'Everyone in the center, with their details. Type in the table like a spreadsheet.'),
