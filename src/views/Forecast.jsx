@@ -272,13 +272,13 @@ export function ForecastPanel({ fc, openPerson, page = false, act = {} }) {
 
           <div className="fc-call">
             <div>Came last Sunday: <b>{fc.came.length}</b> people – each has their own chance of coming again; about <b>{r0(fc.cameExpected)}</b> expected.</div>
-            <div><b>Calls can beat it.</b> {fc.away.length} people are away; the forecast counts on only about {r0(fc.awayExpected)} of them coming. Each one you call back is one more. Below, the likeliest to come are first.</div>
+            <div><b>{fc.away.length} people missed last Sunday.</b> Going by how often people like them come back, about {r0(fc.awayExpected)} of them will come this Sunday on their own – that {r0(fc.awayExpected)} is already inside the forecast of {r0(fc.point)}. Every extra one you bring back with a call is above the forecast. The list below starts with those most likely to come.</div>
             {fc.call.known ? (
               <div>
                 <b>What calls did here:</b> people called after missing a Sunday came back {fc.call.odds >= 1.1 ? `${fc.call.odds.toFixed(1)} times as likely (in odds)` : fc.call.odds <= 0.9 ? 'less often' : 'about as often'} as similar people not called ({fc.call.n} calls ticked so far){fc.call.odds < 1.1 ? ' – calls often go to the hardest cases, so this can hide their effect; keep ticking them' : ''}.
                 {fc.call.gain > 0.5 && <> Calling the {fc.call.notCalled} not yet called could add about <b>+{r0(fc.call.gain)}</b>. Tick “called” on the Calls page and the forecast goes up.</>}
               </div>
-            ) : <div className="muted">Tick “called” on the Calls page when you call someone: after about 15 ticked calls the forecast learns how much calls bring people back here, and counts them.</div>}
+            ) : <div className="muted">When you call someone, record it (phone button → “Yes, we talked”, or the tick on Calls). Once about 15 calls are recorded, the forecast can see how many more people come back after a call here, and include it.</div>}
           </div>
           <CallList fc={fc} openPerson={openPerson} act={act} />
 
