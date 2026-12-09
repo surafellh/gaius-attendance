@@ -218,3 +218,48 @@ function awayNow(marks, held, s) {
 export const stageOf = (p) => p?.leader_stage || (p?.potential_leader ? 'potential' : null);
 export const STAGE_LABEL = { candidate: 'Leadership candidate', potential: 'Potential leader' };
 export const JOIN_WAYS = ['Grew through the leadership path', 'Assigned by HQ', 'Appointed by Pastor Fitsum'];
+
+/* What to expect on a normal Sunday, from the last 3 months (RECENT_DAYS) of held Sundays.
+   Leaders, members, active informal members: people in the group now × how often that group came.
+   New comers: active new comers now × how often active new comers came,
+             + the usual number of first-time visitors a Sunday,
+             + the usual number of inactive new comers who still turn up. */
+export function expectedSunday(people, idx, latest) {
+  const from = shift(latest, -RECENT_DAYS);
+  const win = idx.held.filter((s) => s > from && s <= latest);
+  const live = people.filter((p) => !p.archived);
+  const rate = (test) => {
+    let on = 0, came = 0;
+    for (const s of win) for (const r of idx.bySunday[s] || []) if (test(r)) { on++; if (r.status === 'Present') came++; }
+    return on ? came / on : null;
+  };
+  const perSunday = (test) => (win.length ? win.reduce((n, s) => n + (idx.bySunday[s] || []).filter(test).length, 0) / win.length : 0);
+  const firstOf = {};
+  for (const r of Object.values(idx.byPerson).flatMap((m) => Object.values(m))) if (r.status === 'Present' && (!firstOf[r.person_id] || r.sunday < firstOf[r.person_id])) firstOf[r.person_id] = r.sunday;
+  // the first Sunday ever recorded makes everyone look new, so it is left out of the first-timer average
+  const ftWin = win.filter((s) => s !== idx.held[0]);
+  const firstTimers = ftWin.length ? ftWin.reduce((n, s) => n + Object.values(firstOf).filter((d) => d === s).length, 0) / ftWin.length : 0;
+  const lastRows = idx.bySunday[latest] || [];
+  const lastCame = (test) => lastRows.filter((r) => test(r) && r.status === 'Present').length;
+  const groups = ['Leader', 'Member', 'Active Informal Member'].map((cat) => {
+    const now = live.filter((p) => p.category === cat).length;
+    const rt = rate((r) => r.category === cat);
+    return { key: cat, now, rate: rt, expected: rt == null ? null : now * rt, last: lastCame((r) => r.category === cat) };
+  });
+  const ncNow = live.filter((p) => p.category === 'New Comer' && ncActiveNow(p, idx, latest)).length;
+  const ncRate = rate((r) => r.category === 'New Comer' && r.active && firstOf[r.person_id] !== r.sunday);
+  const inactiveComing = perSunday((r) => r.category === 'New Comer' && !r.active && r.status === 'Present');
+  const nc = {
+    key: 'New Comer', now: ncNow, rate: ncRate, firstTimers, inactiveComing,
+    expected: (ncRate == null ? 0 : ncNow * ncRate) + firstTimers + inactiveComing,
+    last: lastCame((r) => r.category === 'New Comer'),
+  };
+  const totals = win.map((s) => (idx.bySunday[s] || []).filter((r) => r.status === 'Present').length);
+  const expected = [...groups, nc].reduce((n, g) => n + (g.expected || 0), 0);
+  return {
+    weeks: win.length, from: win[0], groups, nc, expected,
+    low: totals.length ? Math.min(...totals) : null, high: totals.length ? Math.max(...totals) : null,
+    avg: totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : null,
+    last: lastRows.filter((r) => r.status === 'Present').length,
+  };
+}

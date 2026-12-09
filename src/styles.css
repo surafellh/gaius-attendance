@@ -1401,3 +1401,9 @@ input[type=date][value=""]:focus::-webkit-datetime-edit { color: var(--text); }
 .card-head:has(> .tdl-host) { flex-wrap: nowrap; }
 .card-head:has(> .tdl-host) > div:first-child { flex: 1 1 auto; min-width: 0; }
 .tdl-host { flex: none; }
+.exp-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 2px 0 10px; }
+.exp-big b { font-size: 2rem; line-height: 1; }
+.exp-big span { color: var(--muted); font-size: .85rem; }
+.col-stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.exp-table td:first-child .tiny { white-space: normal; max-width: 260px; }
+.col-stack > * { min-width: 0; }
