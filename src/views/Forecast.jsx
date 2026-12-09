@@ -1,13 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { forecastNext } from '../lib/forecast';
-import { etLabel, fmtGreg } from '../lib/ethiopian';
+import { etLabel, fmtGreg, toEthiopian } from '../lib/ethiopian';
 import { SHORT } from '../lib/stats';
+import { Icon, telLink } from './common';
+import { DlButton } from './TableDownload';
 
 const r0 = (x) => Math.round(x);
 const pc = (x) => `${Math.round(x * 100)}%`;
+const sgn = (f) => `${f >= 1 ? '+' : '−'}${Math.abs(Math.round((f - 1) * 100))}%`;
 
+/* the forecast is worked out after the page has appeared, so the Sunday sheet is never kept waiting */
 export function useForecast({ idx, D, latest, today, progBy }) {
-  return useMemo(() => (idx.held.length >= 4 ? forecastNext(idx, D.people, latest, today, { progBy }) : null), [idx, D.people, latest, today, progBy]);
+  const [fc, setFc] = useState(null);
+  useEffect(() => {
+    if (idx.held.length < 4) { setFc(null); return undefined; }
+    const id = setTimeout(() => {
+      try { setFc(forecastNext(idx, D.people, latest, today, { progBy })); } catch (e) { console.error('forecast', e); setFc(null); }
+    }, 40);
+    return () => clearTimeout(id);
+  }, [idx, D.people, latest, today, progBy]);
+  return fc;
 }
 
 /* the short version, for the Calls page: the number, and what calls could add */
@@ -17,70 +29,205 @@ export function ForecastStrip({ fc, go }) {
     <section className="card fc-strip">
       <div className="fc-strip-num"><b>{r0(fc.point)}</b><span>expected on {etLabel(fc.next)}<br /><span className="muted">likely {fc.low}–{fc.high}</span></span></div>
       <p className="small" style={{ margin: 0 }}>
-        Of the <b>{fc.away.length}</b> people who missed last Sunday, the forecast expects only about <b>{r0(fc.awayExpected)}</b> back.
+        Of the <b>{fc.away.length}</b> people who are away, the forecast expects only about <b>{r0(fc.awayExpected)}</b> back.
         Every one you call back is one more than the forecast.
-        {go && <> <button className="link small" onClick={go}>How it’s worked out</button></>}
+        {go && <> <button className="link small" onClick={go}>The coming Sundays and who to call</button></>}
       </p>
     </section>
   );
 }
 
-/* the full card, on Finance › Center */
-export default function ForecastCard({ fc }) {
-  const [showAway, setShowAway] = useState(false);
-  const [showTest, setShowTest] = useState(false);
-  if (!fc) return <section className="card"><div className="card-title">Next Sunday forecast</div><p className="muted small">It needs at least 4 Sundays of attendance first.</p></section>;
-  const f = fc.f;
+/* last Sundays as they were (grey), the coming ones as forecast (green dot, band = likely range) */
+function Chart({ history, weeks }) {
+  const pts = [...history.map((h) => ({ t: h.t, n: h.n })), ...weeks.map((w) => (w.none ? { t: w.t, none: true } : { t: w.t, n: w.point, low: w.low, high: w.high, f: true }))];
+  const W = 640; const H = 190; const L = 30; const R = 8; const T = 10; const B = 30;
+  const top = Math.max(10, ...pts.map((p) => p.high ?? p.n ?? 0));
+  const ymax = Math.ceil((top * 1.08) / 10) * 10;
+  const x = (i) => L + ((i + 0.5) * (W - L - R)) / pts.length;
+  const y = (v) => T + (H - T - B) * (1 - v / ymax);
+  const bw = Math.min(26, ((W - L - R) / pts.length) * 0.56);
+  const line = pts.map((p, i) => (p.f ? `${x(i)},${y(p.n)}` : null)).filter(Boolean).join(' ');
+  const ticks = [0, 0.5, 1].map((k) => Math.round(ymax * k));
   return (
-    <section className="card fc-card">
-      <div className="card-head"><div>
-        <div className="card-title">Next Sunday forecast</div>
-        <div className="card-sub">{etLabel(fc.next, true)} · {fmtGreg(fc.next)} · updates every time a Sunday is saved</div>
-      </div></div>
-      <div className="exp-big"><b>{r0(fc.point)}</b><span>expected · likely between {fc.low} and {fc.high}{fc.mae != null ? ` · on the last ${fc.tests.length} Sundays it was off by ${fc.mae.toFixed(1)} on average` : ''}</span></div>
-      {f.effect && <p className="small" style={{ margin: '0 0 8px' }}>{f.effect.kind} is planned: such Sundays drew {f.effect.factor > 1 ? `${pc(f.effect.factor - 1)} more` : `${pc(1 - f.effect.factor)} fewer`} than usual ({f.effect.n} of them in 6 months) – included.</p>}
-      <div style={{ overflowX: 'auto' }}>
-        <table className="gtable exp-table">
-          <thead><tr><th>Group</th><th className="num">People</th><th className="num">Expected</th></tr></thead>
+    <svg className="fc-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Attendance on the last Sundays and the forecast for the coming ones">
+      {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="fc-grid" /><text x={L - 5} y={y(v) + 3} className="fc-tick" textAnchor="end">{v}</text></g>)}
+      {pts.map((p, i) => {
+        const e = toEthiopian(p.t);
+        return (
+          <g key={p.t}>
+            {!p.f && !p.none && <rect x={x(i) - bw / 2} y={y(p.n)} width={bw} height={y(0) - y(p.n)} rx="3" className="fc-bar" />}
+            {p.f && <rect x={x(i) - bw / 2} y={y(p.high)} width={bw} height={Math.max(2, y(p.low) - y(p.high))} rx="3" className="fc-band" />}
+            {p.none && <text x={x(i)} y={y(0) - 6} className="fc-tick" textAnchor="middle">no meeting</text>}
+            <text x={x(i)} y={H - 16} className="fc-tick" textAnchor="middle">{e.day}</text>
+            {(i === 0 || toEthiopian(pts[i - 1].t).month !== e.month) && <text x={x(i)} y={H - 4} className="fc-tick fc-mon" textAnchor="middle">{etLabel(p.t).split(' ')[0]}</text>}
+          </g>
+        );
+      })}
+      <polyline points={line} className="fc-line" />
+      {pts.map((p, i) => p.f && <circle key={p.t} cx={x(i)} cy={y(p.n)} r="4" className="fc-dot" />)}
+      <line x1={x(history.length - 1) + (W - L - R) / pts.length / 2} x2={x(history.length - 1) + (W - L - R) / pts.length / 2} y1={T} y2={H - B} className="fc-now" />
+    </svg>
+  );
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+  try {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
+  } catch { return false; }
+}
+
+/* who to call first: the people who are away, the likeliest to come back at the top */
+function CallList({ fc, openPerson }) {
+  const list = fc.away;
+  const [n, setN] = useState(10);
+  const [sel, setSel] = useState(() => new Set());
+  const [msg, setMsg] = useState('');
+  const key = list.map((r) => r.p.id).join();
+  useEffect(() => { setSel(new Set()); }, [key]);
+  const top = (k) => setSel(new Set(list.slice(0, Math.max(0, k)).map((r) => r.p.id)));
+  const toggle = (id) => setSel((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
+  const chosen = list.filter((r) => sel.has(r.p.id));
+  async function copy() {
+    const text = chosen.map((r) => `${list.indexOf(r) + 1}. ${r.p.name}${r.p.phone ? ` – ${r.p.phone}` : ''}`).join('\n');
+    setMsg((await copyText(text)) ? `Copied ${chosen.length} name${chosen.length === 1 ? '' : 's'}` : 'Copy was blocked – use Download');
+    setTimeout(() => setMsg(''), 2600);
+  }
+  if (!list.length) return <p className="small muted">Nobody is away right now.</p>;
+  return (
+    <div data-dl-scope="" data-dl-title={`People to call – before ${etLabel(fc.next, true)}`}>
+      <div className="fc-callbar">
+        <label className="fc-top">Select the top
+          <input type="number" inputMode="numeric" min="1" max={list.length} value={n} onChange={(e) => setN(Math.max(1, Math.min(list.length, Number(e.target.value) || 1)))} aria-label="How many to select" />
+        </label>
+        <button className="btn ghost small" onClick={() => top(n)}>Select</button>
+        {[5, 10, 20].filter((k) => k < list.length).map((k) => <button key={k} className="chipbtn" onClick={() => { setN(k); top(k); }}>Top {k}</button>)}
+        <button className="chipbtn" onClick={() => { setN(list.length); top(list.length); }}>All {list.length}</button>
+        {chosen.length > 0 && <button className="link small" onClick={() => setSel(new Set())}>Clear</button>}
+        <span className="fc-callbar-r">
+          <button className="btn lime small" disabled={!chosen.length} onClick={copy}><Icon.copy width="16" height="16" /> Copy {chosen.length || ''} selected</button>
+          <span className="tdl-bar" data-dl-own=""><DlButton /></span>
+        </span>
+      </div>
+      {msg && <p className="tdl-msg small" role="status" style={{ margin: '0 0 6px' }}>{msg}</p>}
+      <div className="fc-scroll">
+        <table className="gtable left fc-calls">
+          <thead><tr>
+            <th data-dl-skip="" className="fc-chk"><span className="sr-only">Select</span></th>
+            <th>#</th><th>Name</th><th>Group</th><th>Phone</th><th className="num">Away for</th><th className="num">Came in last 12</th><th className="num" data-dl="Chance of coming (%)">Chance</th>
+          </tr></thead>
           <tbody>
-            {f.byGroup.map((g) => <tr key={g.g}><td>{g.label}</td><td className="num">{g.people}</td><td className="num"><b>{r0(g.expected)}</b></td></tr>)}
-            <tr><td>First-time visitors <span className="tiny muted">– usual number a Sunday</span></td><td /><td className="num"><b>{f.firstTimers.toFixed(1)}</b></td></tr>
-            {fc.tests.length >= 4 && Math.abs(fc.bias) >= 0.5 && <tr><td>Correction <span className="tiny muted">– the method ran {fc.bias > 0 ? 'low' : 'high'} lately</span></td><td /><td className="num">{fc.bias > 0 ? '+' : ''}{fc.bias.toFixed(1)}</td></tr>}
-            <tr className="total"><td>Forecast</td><td /><td className="num"><b>{r0(fc.point)}</b></td></tr>
+            {list.map((r, i) => {
+              const tel = telLink(r.p.phone);
+              return (
+                <tr key={r.p.id} className={sel.has(r.p.id) ? 'fc-sel' : ''}>
+                  <td className="fc-chk"><input type="checkbox" checked={sel.has(r.p.id)} onChange={() => toggle(r.p.id)} aria-label={`Select ${r.p.name}`} /></td>
+                  <td>{i + 1}</td>
+                  <td data-dl={r.p.name}><button className="link" onClick={() => openPerson && openPerson(r.p.id)}>{r.p.name}</button></td>
+                  <td>{SHORT[r.p.category] || r.p.category}</td>
+                  <td data-dl={r.p.phone || ''}>{tel ? <a href={tel}>{r.p.phone}</a> : <span className="faint">{r.p.phone || '–'}</span>}</td>
+                  <td className="num" data-dl={r.a}>{r.a} Sunday{r.a > 1 ? 's' : ''}</td>
+                  <td className="num" data-dl={`${r.cameOf[0]} of ${r.cameOf[1]}`}>{r.cameOf[0]} of {r.cameOf[1]}</td>
+                  <td className="num" data-dl={Math.round(r.chance * 100)}><b>{pc(r.chance)}</b></td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
 
-      <div className="fc-call">
-        <b>Calls can beat it.</b> {fc.away.length} people missed last Sunday; the forecast counts on only about {r0(fc.awayExpected)} of them coming back. Each one you call back is one more.
-        <button className="link small" onClick={() => setShowAway(!showAway)} aria-expanded={showAway}>{showAway ? 'Hide' : 'Show'} them, most likely to come back first</button>
-      </div>
-      {showAway && (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="gtable left">
-            <thead><tr><th>Name</th><th>Group</th><th className="num">Missed in a row</th><th>Last came</th><th className="num">Chance</th></tr></thead>
-            <tbody>{fc.away.map((r) => <tr key={r.p.id}><td>{r.p.name}</td><td>{SHORT[r.p.category] || r.p.category}</td><td className="num">{r.a}</td><td className="small">{r.lastCame ? etLabel(r.lastCame) : ''}</td><td className="num">{pc(r.chance)}</td></tr>)}</tbody>
-          </table>
+/* the forecast on the Attendance page: one line when closed, everything when open */
+export function ForecastPanel({ fc, openPerson }) {
+  const [open, setOpen] = useState(false);
+  const real = useMemo(() => (fc ? fc.weeks.filter((w) => !w.none) : []), [fc]);
+  if (!fc) return null;
+  const f = fc.f;
+  return (
+    <section className="card fc-panel" data-dl-own="">
+      <button className="fc-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="fc-num">{r0(fc.point)}</span>
+        <span className="fc-head-t">
+          <b>Forecast · {etLabel(fc.next, true)}</b>
+          <small>likely {fc.low}–{fc.high} · last Sunday {fc.last} · {open ? 'tap to close' : `see the next ${real.length} Sundays and who to call`}</small>
+        </span>
+        <span className="fc-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && (
+        <div className="fc-body">
+          <Chart history={fc.history} weeks={fc.weeks} />
+          <p className="tiny muted" style={{ margin: '0 0 10px' }}>Grey bars: how many came. Green dots: forecast, with the likely range as a band. The range gets wider the further ahead it looks.</p>
+
+          <div data-dl-scope="" data-dl-title="Forecast – coming Sundays">
+            <div className="tdl-bar" data-dl-own=""><DlButton /></div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="gtable left">
+                <thead><tr><th>Sunday</th><th>Program</th><th className="num">Expected</th><th className="num">Likely between</th><th>What moves it</th></tr></thead>
+                <tbody>
+                  {fc.weeks.map((w) => (
+                    <tr key={w.t}>
+                      <td data-dl={`${etLabel(w.t, true)} (${fmtGreg(w.t)})`}>{etLabel(w.t)} <span className="muted tiny">{fmtGreg(w.t)}</span></td>
+                      <td>{w.program || <span className="faint">not planned</span>}</td>
+                      {w.none
+                        ? <td className="num" colSpan={3} data-dl="No meeting">No meeting planned</td>
+                        : <>
+                          <td className="num" data-dl={r0(w.point)}><b>{r0(w.point)}</b></td>
+                          <td className="num" data-dl={`${w.low}–${w.high}`}>{w.low}–{w.high}</td>
+                          <td className="small" data-dl={[w.kind && `${w.kind.kind} ${sgn(w.kind.factor)}`, Math.abs(w.season - 1) >= 0.02 && `time of year ${sgn(w.season)}`].filter(Boolean).join(', ')}>
+                            {w.kind && <span className="tag sun">{w.kind.kind} {sgn(w.kind.factor)}</span>}
+                            {Math.abs(w.season - 1) >= 0.02 && <span className="tag sun">time of year {sgn(w.season)}</span>}
+                          </td>
+                        </>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <p className="small" style={{ margin: '12px 0 4px' }}>
+            <b>{etLabel(fc.next)} by group:</b>{' '}
+            {f.byGroup.map((g) => `${g.label} ${r0(g.expected)}`).join(' · ')} · first-time visitors {f.firstTimers.toFixed(1)}
+          </p>
+
+          <div className="fc-call">
+            <b>Calls can beat it.</b> {fc.away.length} people are away; the forecast counts on only about {r0(fc.awayExpected)} of them coming. Each one you call back is one more. Below, the likeliest to come are first.
+          </div>
+          <CallList fc={fc} openPerson={openPerson} />
+
+          <details className="fc-how">
+            <summary>How it’s worked out, and how well it did</summary>
+            <ul className="small">
+              <li><b>Each person has a chance of coming.</b> It is learned from this center’s last 6 months: how long they have been away, how often they came in their last 12 and 26 Sundays, how long they have been around, and their group. Looking further ahead, the chance is carried forward week by week, so a quiet week does not simply repeat – people come back, or drift away, as people like them did.</li>
+              <li><b>First-time visitors</b> arrive at the usual pace and some of them keep coming.</li>
+              <li><b>The weekly numbers</b> are followed too (their level and direction, with the direction fading out). The two views are blended; each gets the weight it earned on the past Sundays ({pc(fc.weight)} on the people view for the next Sunday).</li>
+              <li><b>Planned program and time of year.</b> Sundays of the planned kind that usually draw more or fewer people, and how this time of year went last year (it needs about a year of records), adjust the number.</li>
+              <li><b>The range</b> is how far off it was, at each distance, when the same method forecast past Sundays from the data before them. Rain, holidays, exams and special events can still move the real number, and so can your calls.</li>
+            </ul>
+            {fc.compare.length > 0 && (
+              <div style={{ overflowX: 'auto' }}>
+                <p className="small" style={{ margin: '8px 0 4px' }}><b>On past Sundays</b> – how many people off, on average (lower is better):</p>
+                <table className="gtable">
+                  <thead><tr><th>Looking</th><th className="num">This forecast</th><th className="num">Same as last Sunday</th><th className="num">Average of last 4</th><th className="num">Tested on</th></tr></thead>
+                  <tbody>{fc.compare.map((c) => <tr key={c.h}><td>{c.h === 1 ? '1 Sunday ahead' : `${c.h} Sundays ahead`}</td><td className="num"><b>{c.method.toFixed(1)}</b></td><td className="num">{c.last.toFixed(1)}</td><td className="num">{c.avg4.toFixed(1)}</td><td className="num">{c.n} forecasts</td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
+            {fc.tests.length > 0 && (
+              <div style={{ overflowX: 'auto' }}>
+                <p className="small" style={{ margin: '10px 0 4px' }}><b>The last Sundays, forecast one Sunday ahead:</b></p>
+                <table className="gtable">
+                  <thead><tr><th>Sunday</th><th className="num">Forecast</th><th className="num">Came</th><th className="num">Off by</th></tr></thead>
+                  <tbody>{fc.tests.slice(-8).map((x) => <tr key={x.t}><td>{etLabel(x.t)}</td><td className="num">{r0(x.forecast)}</td><td className="num">{x.actual}</td><td className="num" style={{ color: Math.abs(x.err) > (fc.mae || 0) * 1.5 ? 'var(--absent)' : undefined }}>{x.err > 0 ? '+' : ''}{r0(x.err)}</td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
+          </details>
         </div>
       )}
-
-      <details className="fc-how" open={showTest} onToggle={(e) => setShowTest(e.target.open)}>
-        <summary>How it’s worked out, and how well it did</summary>
-        <ul className="small">
-          <li>Each person gets a chance of coming: what people in their group did after the same number of absences in a row (learned from this center’s last 6 months), moved up or down by the person’s own last 12 Sundays.</li>
-          <li>The chances are added up, with the usual number of first-time visitors and, when the planned program is a kind that usually draws more or fewer people, that difference.</li>
-          <li>The range is how far off it was on the last Sundays, each forecast from the data before it. Rain, holidays and events can still move the real number.</li>
-        </ul>
-        {fc.tests.length > 0 && (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="gtable">
-              <thead><tr><th>Sunday</th><th className="num">Forecast</th><th className="num">Came</th><th className="num">Off by</th></tr></thead>
-              <tbody>{fc.tests.map((x) => <tr key={x.t}><td>{etLabel(x.t)}</td><td className="num">{r0(x.forecast)}</td><td className="num">{x.actual}</td><td className="num" style={{ color: Math.abs(x.err) > (fc.mae || 0) * 1.5 ? 'var(--absent)' : undefined }}>{x.err > 0 ? '+' : ''}{r0(x.err)}</td></tr>)}</tbody>
-            </table>
-            <p className="tiny muted" style={{ margin: '6px 0 0' }}>{fc.within} of {fc.tests.length} Sundays fell inside the range.</p>
-          </div>
-        )}
-      </details>
     </section>
   );
 }

@@ -4,6 +4,7 @@ import { etLabel, fmtGreg, sundaysOfMonth, monthOf, addMonths, monthLabel, ET_MO
 import { pct, weekSummary } from '../lib/stats';
 import { Icon, Sheet, CAT_COLOR, CalendarSheet, MiniDots } from './common';
 import { FollowCards } from './FollowUp';
+import { ForecastPanel, useForecast } from './Forecast';
 import { DlButton } from './TableDownload';
 import { NewPersonSheet } from './Register';
 import { parseReport } from '../lib/report';
@@ -27,6 +28,7 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
   const [pending, setPending] = useState({});           // "personId|sunday" → 'Present' | 'Absent' | null
   const [saving, setSaving] = useState(false);
   const nPending = Object.keys(pending).length;
+  const fc = useForecast({ idx, D, latest, today, progBy });
 
   useEffect(() => {
     if (!nPending) return undefined;
@@ -116,6 +118,7 @@ export default function Attendance({ latest, today, rosterFor, idx, saveMarks, c
         primary={perm.mark && <button className="btn lime" onClick={() => setAdding(true)}><Icon.plus /> Register</button>} />
 
       {hq && <FollowCards idx={idx} latest={latest} personBy={personBy} openPerson={openPerson} />}
+      <ForecastPanel fc={fc} openPerson={openPerson} />
       <div className="att-card" data-dl-scope="" data-dl-title={`Sunday sheet – ${monthLabel(month)}`}>
         <div className="tdl-bar" data-dl-own=""><DlButton /></div>
         <div className="grid-wrap">

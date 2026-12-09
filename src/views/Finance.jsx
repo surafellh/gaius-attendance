@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { etLabel, todayIso, semesterOf, semName, semesterStart, semesterEnd, WEEKDAYS, semNo, semYear, toEthiopian, ET_MONTHS } from '../lib/ethiopian';
+import { etLabel, semesterOf, semName, semesterStart, semesterEnd, WEEKDAYS, semNo, semYear, toEthiopian, ET_MONTHS } from '../lib/ethiopian';
 import { money, curOf } from '../lib/config';
 import { deptName, deptColor, semesterItems, itemWhen, birr, curLabel } from '../lib/plans';
 import { toExcel, toPdf } from '../lib/exports';
 import { Icon, PeriodPicker, periodOf } from './common';
 import { Toolbar } from './Shell';
 import { ncActiveNow } from '../lib/stats';
-import ForecastCard, { useForecast } from './Forecast';
 import Grid from './Grid';
 import { recordUpdate, recordInsert, recordDelete } from '../lib/undo';
 
@@ -36,7 +35,7 @@ export default function Finance(props) {
   );
 }
 
-function CenterInfo({ D, perm, reload, setError, idx, latest, summaries, progBy }) {
+function CenterInfo({ D, perm, reload, setError, idx, latest, summaries }) {
   const c = D.center || {};
   const [f, setF] = useState({ address: c.address || '', phone: c.phone || '', meeting_place: c.meeting_place || '', sunday_time: c.sunday_time || '', started_on: c.started_on || '', info: c.info || '' });
   const [saved, setSaved] = useState(false);
@@ -45,7 +44,6 @@ function CenterInfo({ D, perm, reload, setError, idx, latest, summaries, progBy 
   const members = D.people.filter((p) => p.category === 'Member' && !p.archived).length;
   // active now = by the attendance rule (4 absences in a row → inactive), or the hand switch
   const ncs = D.people.filter((p) => p.category === 'New Comer' && !p.archived && ncActiveNow(p, idx, latest)).length;
-  const fc = useForecast({ idx, D, latest, today: todayIso(), progBy });
   const sem = semesterOf(latest);
   const semHeld = idx.held.filter((s) => s >= semesterStart(sem) && s <= latest);
   const avg = semHeld.length ? semHeld.reduce((n, s) => n + summaries[s].present, 0) / semHeld.length : null;
@@ -82,7 +80,6 @@ function CenterInfo({ D, perm, reload, setError, idx, latest, summaries, progBy 
           <div><b>{avg != null ? avg.toFixed(1) : '–'}</b><span>average present</span></div><div><b>{D.departments.length}</b><span>departments</span></div><div><b>{D.assets.length}</b><span>assets recorded</span></div>
         </div>
       </section>
-      <ForecastCard fc={fc} />
       </div>
     </div>
   );

@@ -75,7 +75,7 @@ export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, ca
     <div className="page">
       <WeekPicker value={week} latest={latest} onChange={setWeek} held={idx.held} info={calInfo} allowLatest />
 
-      {set !== 'other' && (!week || week === latest) && <ForecastStrip fc={fc} go={perm.finance && go ? () => go('finance') : null} />}
+      {set !== 'other' && (!week || week === latest) && <ForecastStrip fc={fc} go={go ? () => go('attendance') : null} />}
       <div className="fu-cards" role="tablist" aria-label="Follow-up lists">
         {CARDS.map((l) => (
           <button key={l.key} role="tab" aria-selected={active.key === l.key} className={`fu-card ${active.key === l.key ? 'on' : ''}`} style={{ '--accent': l.accent }} onClick={() => setList(l.key)}>

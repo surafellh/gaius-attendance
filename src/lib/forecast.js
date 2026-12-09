@@ -1,32 +1,45 @@
-/* Next Sunday forecast.
+/* Sunday forecast – the next 8 Sundays, not only the next one.
 
-   Every person gets a chance of coming next Sunday, and the forecast is the sum of those chances
-   plus the usual number of first-time visitors.
+   Two different views of the future are blended, and the blend is weighted by how well each one did
+   when it was tested on the center's own past Sundays:
 
-   A person's chance starts from what people in the same group did after the same run of absences
-   (learned from the center's own last 6 months: e.g. "members who missed 2 in a row came back 31% of
-   the time"), and is moved up or down by the person's own habit (their last 12 Sundays, pulled towards
-   the group's rate when they have few Sundays). If the coming Sunday has a planned program of a kind
-   that usually draws more or fewer people, the total is adjusted by that.
+   1. From the people up (the main one). Every person gets a chance of coming. It starts from what people
+      in the same group did after the same run of absences (learned from the center's own last 6 months,
+      e.g. "members who missed 2 in a row came back 31% of the time") and is moved up or down by the
+      person's own last 12 Sundays. Looking several Sundays ahead, the chance is carried forward week by
+      week: someone who is away comes back sometimes, someone who came keeps coming only as often as
+      they usually do. So a few weak weeks do not simply repeat – numbers settle back towards what
+      each person is like. First-time visitors arrive at the usual pace and some of them keep coming.
+   2. From the weekly numbers (a damped trend). It follows the total of each Sunday, its level and its
+      direction, and lets the direction fade out over the weeks ahead.
 
-   The range comes from how far off the same forecast was on the last 8 Sundays (tested on data before
-   each of them), so it widens when the center's numbers jump around. */
-import { addDays } from './ethiopian';
+   On top of the blend: how Sundays of the planned program kind (teaching, worship night…) drew compared
+   with an average one, and how this time of the year went last year (needs about a year of records).
+   A Sunday marked "No meeting" is skipped.
+
+   The range is how far off the blend was, at each distance ahead, when forecasting past Sundays from
+   the data before them (rolling tests). The tests are also shown against simple guesses (same as last
+   Sunday, average of the last 4) so it is clear the method earns its place. */
+import { addDays, toEthiopian } from './ethiopian';
 
 const DAY_MS = 86400000;
 const TRAIN_DAYS = 182;     // learn from the last 6 months
 const OWN = 12;             // a person's own last 12 Sundays
-const PULL = 4;             // with few Sundays, lean on the group's rate (as if 4 extra Sundays at the group rate)
-const BACKTEST = 8;
+const HORIZON = 8;          // Sundays shown
+const TEST_H = 4;           // distances tested (1–4 Sundays ahead)
+const MAX_ORIGINS = 10;     // how many past Sundays to forecast from, in the tests
+const MIN_HISTORY = 8;      // Sundays needed before a test can start
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const mean = (xs) => (xs.length ? xs.reduce((n, x) => n + x, 0) / xs.length : 0);
 const logit = (p) => { const q = clamp(p, 0.02, 0.98); return Math.log(q / (1 - q)); };
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
 const back = (d, days) => new Date(Date.parse(`${d}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
 
 export const GROUP_OF = (cat) => (cat === 'New Comer' ? 'New Comer' : cat || 'Other');
-export const GROUP_LABEL = { Leader: 'Leaders', Member: 'Members', 'Active Informal Member': 'Active informal members', 'Inactive Informal Member': 'Inactive informal members', 'New Comer': 'New comers' };
-const ORDER = ['Leader', 'Member', 'Active Informal Member', 'New Comer', 'Inactive Informal Member'];
-const bucket = (a) => Math.min(a, 4);   // absences in a row before the Sunday: 0, 1, 2, 3, 4+
+export const GROUP_LABEL = { Leader: 'Leaders', 'Senior Leader': 'Senior leaders', Member: 'Members', 'Active Informal Member': 'Active informal members', 'Inactive Informal Member': 'Inactive informal members', 'New Comer': 'New comers' };
+const ORDER = ['Leader', 'Senior Leader', 'Member', 'Active Informal Member', 'New Comer', 'Inactive Informal Member'];
+
+const presentOn = (idx, s) => (idx.bySunday[s] || []).filter((r) => r.status === 'Present').length;
 
 /* each person's Sundays before t, oldest first: [{ s, came, cat }] (only Sundays they were on the sheet) */
 function historyBefore(idx, pid, t) {
@@ -37,28 +50,71 @@ function historyBefore(idx, pid, t) {
 }
 const streakOf = (h) => { let a = 0; for (let i = h.length - 1; i >= 0 && !h[i].came; i--) a++; return a; };
 
-/* what each group did after 0,1,2,3,4+ absences in a row, on the Sundays in [from, t) */
+/* The chance that a person comes on a Sunday, learned from this center's own last 6 months as a logistic model:
+   the group, how many Sundays in a row they have been away (their gap), how often they came in their last 12
+   and last 26 Sundays, and how long they have been around. Fitted by a few rounds of regularised Newton steps. */
+const NF = 5;                       // shared features: log(1+gap), "came last Sunday", own rate 12, own rate 26, log(1+tenure)
+const CAP = 30;                     // gaps longer than this are treated alike
+const rateOf = (came, n) => (came + 1) / (n + 2);
+const gapFeat = (a) => [Math.log(1 + a), a === 0 ? 1 : 0];
+
+/* features of the Sunday after the first i Sundays of history h (cum = running count of visits) */
+function featsAt(h, cum, i, a, firstIdx) {
+  const n12 = Math.min(OWN, i), n26 = Math.min(26, i);
+  return [logit(rateOf(cum[i] - cum[i - n12], n12)), logit(rateOf(cum[i] - cum[i - n26], n26)), Math.log(1 + (i - firstIdx))];
+}
+function solve(A, b) {                // Gaussian elimination, small dense systems
+  const n = b.length; const M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let m = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[m][c])) m = r;
+    [M[c], M[m]] = [M[m], M[c]];
+    const d = M[c][c] || 1e-9;
+    for (let r = c + 1; r < n; r++) { const f = M[r][c] / d; if (f) for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  const x = new Array(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) { let v = M[r][n]; for (let k = r + 1; k < n; k++) v -= M[r][k] * x[k]; x[r] = v / (M[r][r] || 1e-9); }
+  return x;
+}
 function learn(idx, t) {
   const from = back(t, TRAIN_DAYS);
-  const cnt = {};
+  const groups = [...ORDER]; const gi = Object.fromEntries(groups.map((g, i) => [g, i]));
+  const K = groups.length + NF + 1;   // group intercepts, then shared: gap (2), rate 12, rate 26, tenure
+  const rows = [];
   for (const pid of Object.keys(idx.byPerson)) {
     const h = historyBefore(idx, pid, t);
-    let a = null;
+    const cum = [0]; for (const x of h) cum.push(cum[cum.length - 1] + (x.came ? 1 : 0));
+    let a = 0; let firstIdx = -1;
     for (let i = 0; i < h.length; i++) {
-      if (a != null && h[i].s >= from && h.slice(0, i).some((x) => x.came)) {
-        const g = GROUP_OF(h[i].cat); const k = bucket(a);
-        const c = ((cnt[g] ||= { all: [0, 0] })[k] ||= [0, 0]);
-        c[0] += h[i].came ? 1 : 0; c[1]++; cnt[g].all[0] += h[i].came ? 1 : 0; cnt[g].all[1]++;
+      if (firstIdx >= 0 && h[i].s >= from) {
+        const g = gi[GROUP_OF(h[i].cat)] ?? gi.Member;
+        const x = new Array(K).fill(0); x[g] = 1;
+        const gf = gapFeat(a); x[groups.length] = gf[0]; x[groups.length + 1] = gf[1];
+        const f = featsAt(h, cum, i, a, firstIdx); x[groups.length + 2] = f[0]; x[groups.length + 3] = f[1]; x[groups.length + 4] = f[2];
+        rows.push({ x, y: h[i].came ? 1 : 0 });
       }
-      a = h[i].came ? 0 : (a ?? 0) + 1;
+      if (h[i].came) { a = 0; if (firstIdx < 0) firstIdx = i; } else if (firstIdx >= 0) a++;
     }
   }
-  const table = {};
-  for (const [g, c] of Object.entries(cnt)) {
-    const base = c.all[1] ? c.all[0] / c.all[1] : 0.5;
-    table[g] = { base, by: [0, 1, 2, 3, 4].map((k) => { const x = c[k] || [0, 0]; return (x[0] + 2 * base) / (x[1] + 2); }) };
+  const beta = new Array(K).fill(0);
+  const lam = (k) => (k < groups.length ? 0.05 : 2);
+  if (rows.length >= 20) {
+    for (let it = 0; it < 6; it++) {
+      const g = beta.map((b, k) => -lam(k) * b); const H = Array.from({ length: K }, (_, k) => Array.from({ length: K }, (_, j) => (k === j ? lam(k) : 0)));
+      for (const r of rows) {
+        let z = 0; for (let k = 0; k < K; k++) z += beta[k] * r.x[k];
+        const p = sigmoid(z); const w = p * (1 - p) + 1e-6;
+        for (let k = 0; k < K; k++) { if (!r.x[k]) continue; g[k] += (r.y - p) * r.x[k]; for (let j = 0; j < K; j++) if (r.x[j]) H[k][j] += w * r.x[k] * r.x[j]; }
+      }
+      const d = solve(H, g);
+      for (let k = 0; k < K; k++) beta[k] += clamp(d[k], -2, 2);
+    }
+  } else {
+    const m = rows.length ? rows.reduce((n, r) => n + r.y, 0) / rows.length : 0.5;
+    for (let k = 0; k < groups.length; k++) beta[k] = logit(m);
   }
-  return table;
+  const base = {};
+  for (const g of groups) { const rs = rows.filter((r) => r.x[gi[g]]); if (rs.length) base[g] = rs.reduce((n, r) => n + r.y, 0) / rs.length; }
+  return { groups, gi, beta, base, n: rows.length };
 }
 
 function firstTimersPerSunday(idx, t) {
@@ -66,73 +122,259 @@ function firstTimersPerSunday(idx, t) {
   for (const [pid, m] of Object.entries(idx.byPerson)) for (const r of Object.values(m)) if (r.status === 'Present' && (!first[pid] || r.sunday < first[pid])) first[pid] = r.sunday;
   const weeks = idx.held.filter((s) => s < t && s !== idx.held[0]).slice(-OWN);
   if (!weeks.length) return 0;
-  const n = Object.values(first).filter((d) => weeks.includes(d)).length;
-  return n / weeks.length;
+  const set = new Set(weeks);
+  return Object.values(first).filter((d) => set.has(d)).length / weeks.length;
 }
 
-/* the forecast for Sunday t from the data before it */
-export function forecastFor(idx, people, t, { progBy = {}, kind = null } = {}) {
-  const table = learn(idx, t);
-  const live = people.filter((p) => !p.archived);
-  const rows = [];
-  for (const p of live) {
+/* everything the people-up view needs, using only data up to and including `asOf` */
+function buildModel(idx, people, asOf, live) {
+  const t = addDays(asOf, 1);
+  const M = learn(idx, t);
+  const nG = M.groups.length;
+  const pool = live ? people.filter((p) => !p.archived) : people;   // in the tests, include people archived since
+  const persons = [];
+  for (const p of pool) {
     const h = historyBefore(idx, p.id, t);
-    if (!h.some((x) => x.came)) continue;                     // never came: nothing to go on
-    const cat = p.category || h[h.length - 1].cat;
-    const g = GROUP_OF(cat); const T = table[g] || table.Member || { base: 0.5, by: [0.5, 0.5, 0.5, 0.5, 0.5] };
+    const firstIdx = h.findIndex((x) => x.came);
+    if (firstIdx < 0) continue;                                           // never came: nothing to go on
+    const cat = (live && p.category) || h[h.length - 1].cat || p.category;
+    const g = GROUP_OF(cat);
+    const cum = [0]; for (const x of h) cum.push(cum[cum.length - 1] + (x.came ? 1 : 0));
     const a = streakOf(h);
+    const f = featsAt(h, cum, h.length, a, firstIdx);
+    const z0 = M.beta[M.gi[g] ?? M.gi.Member] + M.beta[nG + 2] * f[0] + M.beta[nG + 3] * f[1] + M.beta[nG + 4] * f[2];
     const own = h.slice(-OWN);
-    const rate = (own.filter((x) => x.came).length + PULL * T.base) / (own.length + PULL);
-    const chance = sigmoid(logit(T.by[bucket(a)]) + logit(rate) - logit(T.base));
-    rows.push({ p, g, a, chance, lastCame: [...h].reverse().find((x) => x.came)?.s });
+    persons.push({ p, g, a, z0, cameOf: [own.filter((x) => x.came).length, own.length], lastCame: [...h].reverse().find((x) => x.came)?.s });
   }
-  const ft = firstTimersPerSunday(idx, t);
-  let total = rows.reduce((n, r) => n + r.chance, 0) + ft;
-  const sd = Math.sqrt(rows.reduce((n, r) => n + r.chance * (1 - r.chance), 0) + ft);
-  // the kind of program planned: how it drew compared with an average Sunday (needs 3+ of that kind in 6 months)
-  let effect = null;
-  if (kind) {
-    const recent = idx.held.filter((s) => s < t && s >= back(t, TRAIN_DAYS));
-    const tot = (s) => (idx.bySunday[s] || []).filter((r) => r.status === 'Present').length;
-    const same = recent.filter((s) => progBy[s]?.kind === kind);
-    if (same.length >= 3 && recent.length >= 6) {
-      const avg = recent.reduce((n, s) => n + tot(s), 0) / recent.length;
-      const f = clamp(same.reduce((n, s) => n + tot(s), 0) / same.length / avg, 0.8, 1.25);
-      if (Math.abs(f - 1) >= 0.03) { effect = { kind, factor: f, n: same.length }; total *= f; }
+  return { t, M, persons, ft: firstTimersPerSunday(idx, t) };
+}
+
+/* the chance of coming after a gap of s Sundays */
+const pCome = (M, z0, s) => sigmoid(z0 + M.beta[M.groups.length] * Math.log(1 + s) + M.beta[M.groups.length + 1] * (s === 0 ? 1 : 0));
+
+/* carry every person's chance forward `steps` Sundays (a small Markov chain on the gap since they last came),
+   and add the first-time visitors of each week and the part of them that keeps coming */
+function chain(M, z0, a, steps) {
+  let v = new Array(CAP + 1).fill(0); v[Math.min(a, CAP)] = 1;
+  const ch = new Array(steps + 1).fill(0);
+  for (let s = 1; s <= steps; s++) {
+    const nv = new Array(CAP + 1).fill(0); let pc = 0;
+    for (let b = 0; b <= CAP; b++) {
+      if (!v[b]) continue;
+      const c = v[b] * pCome(M, z0, b); pc += c; nv[0] += c; nv[Math.min(b + 1, CAP)] += v[b] - c;
+    }
+    v = nv; ch[s] = pc;
+  }
+  return ch;
+}
+function project(model, steps) {
+  const { persons, M, ft } = model;
+  const total = new Array(steps + 1).fill(0);
+  const vr = new Array(steps + 1).fill(0);
+  const byG = Array.from({ length: steps + 1 }, () => ({}));
+  const rows = [];
+  for (const q of persons) {
+    const ch = chain(M, q.z0, q.a, steps);
+    for (let s = 1; s <= steps; s++) { total[s] += ch[s]; vr[s] += ch[s] * (1 - ch[s]); byG[s][q.g] = (byG[s][q.g] || 0) + ch[s]; }
+    rows.push({ ...q, ch });
+  }
+  // a first-time visitor is back d Sundays later with this chance (a typical new comer's own rate)
+  const nb = M.base['New Comer'] ?? 0.4; const nz = M.beta[M.gi['New Comer']] + M.beta[M.groups.length + 2] * logit(nb) + M.beta[M.groups.length + 3] * logit(nb);
+  const back1 = chain(M, nz, 0, steps);
+  const arrivals = new Array(steps + 1).fill(0);
+  for (let s = 1; s <= steps; s++) {
+    let x = 1; for (let d = 1; d < s; d++) x += back1[d];
+    arrivals[s] = ft * x; total[s] += arrivals[s]; vr[s] += arrivals[s];
+    byG[s]['New Comer'] = (byG[s]['New Comer'] || 0) + arrivals[s];
+  }
+  return { total, vr, byG, rows, arrivals };
+}
+
+/* the weekly totals view: damped trend (Holt), settings picked by how well each one followed the series */
+function holtRun(y, a, b, ph) {
+  let l = mean(y.slice(0, 3)); let t = 0; let sse = 0;
+  for (let i = 0; i < y.length; i++) {
+    const f = l + ph * t;
+    if (i >= 3) sse += (y[i] - f) ** 2;
+    const ln = a * y[i] + (1 - a) * f;
+    t = b * (ln - l) + (1 - b) * ph * t; l = ln;
+  }
+  return { l, t, sse };
+}
+function holt(y, steps) {
+  const out = new Array(steps + 1).fill(0);
+  if (y.length < 5) { out.fill(mean(y.slice(-3))); return out; }
+  let best = null;
+  for (const a of [0.15, 0.3, 0.45, 0.6]) for (const b of [0, 0.1, 0.25]) for (const ph of [0.8, 0.92]) {
+    const r = holtRun(y, a, b, ph);
+    if (!best || r.sse < best.sse) best = { ...r, ph };
+  }
+  let damp = 0;
+  for (let h = 1; h <= steps; h++) { damp += best.ph ** h; out[h] = Math.max(0, best.l + damp * best.t); }
+  return out;
+}
+
+/* this time of year: how Sundays of each Ethiopian month compared with the Sundays around them, in earlier years */
+function seasonTable(idx, asOf) {
+  const held = idx.held.filter((s) => s <= asOf);
+  const y = held.map((s) => presentOn(idx, s));
+  const byM = {};
+  for (let i = 4; i + 4 < held.length; i++) {
+    let sum = 0; let n = 0;
+    for (let j = i - 4; j <= i + 4; j++) if (j !== i) { sum += y[j]; n++; }
+    if (sum <= 0) continue;
+    const e = toEthiopian(held[i]);
+    (byM[e.month] ||= []).push({ r: y[i] / (sum / n), year: e.year });
+  }
+  return byM;
+}
+function seasonFactor(byM, target, recent) {
+  const index = (d) => {
+    const e = toEthiopian(d);
+    const xs = (byM[e.month] || []).filter((x) => x.year < e.year);      // earlier years only
+    if (xs.length < 2) return null;
+    return 1 + (mean(xs.map((x) => x.r)) - 1) * xs.length / (xs.length + 3);
+  };
+  const st = index(target);
+  if (st == null) return 1;
+  return clamp(st / mean(recent.map((d) => index(d) ?? 1)), 0.85, 1.15);
+}
+
+/* how Sundays of this program kind drew compared with an average one (needs 3+ of that kind in 6 months) */
+function kindEffect(idx, progBy, asOf, kind) {
+  if (!kind) return null;
+  const recent = idx.held.filter((s) => s <= asOf && s > back(addDays(asOf, 1), TRAIN_DAYS));
+  const same = recent.filter((s) => progBy[s]?.kind === kind);
+  if (same.length < 3 || recent.length < 6) return null;
+  const avg = mean(recent.map((s) => presentOn(idx, s)));
+  if (!avg) return null;
+  const f = clamp(mean(same.map((s) => presentOn(idx, s))) / avg, 0.8, 1.25);
+  return Math.abs(f - 1) >= 0.03 ? { kind, factor: f, n: same.length } : null;
+}
+
+/* everything for forecasting from one Sunday: both views, for 1…steps Sundays ahead */
+function viewsFrom(idx, people, asOf, steps, live) {
+  const model = buildModel(idx, people, asOf, live);
+  const proj = project(model, steps);
+  const y = idx.held.filter((s) => s <= asOf).map((s) => presentOn(idx, s));
+  const td = holt(y, steps);
+  const season = seasonTable(idx, asOf);
+  const recent = idx.held.filter((s) => s <= asOf).slice(-4);
+  return { model, proj, td, season, recent };
+}
+
+const wFor = (recs, h, knownBy) => {
+  // weight of the people-up view at distance h, from tests whose outcome was already known by `knownBy`
+  const r = recs.filter((x) => x.h === h && x.ti <= knownBy);
+  if (r.length < 3) return 0.6;
+  const eb = mean(r.map((x) => (x.actual - x.bu) ** 2)) + 1e-9; const et = mean(r.map((x) => (x.actual - x.td) ** 2)) + 1e-9;
+  const w = (1 / eb) / (1 / eb + 1 / et);
+  return clamp((r.length * w + 3 * 0.5) / (r.length + 3), 0.1, 0.9);
+};
+
+/* the rolling tests: forecast each of the last Sundays from the data before it, 1…4 Sundays ahead */
+function rollingTests(idx, people, progBy) {
+  const N = idx.held.length;
+  const y = idx.held.map((s) => presentOn(idx, s));
+  const recs = [];
+  for (let o = Math.max(MIN_HISTORY - 1, N - 1 - MAX_ORIGINS); o <= N - 2; o++) {
+    const asOf = idx.held[o];
+    const H = Math.min(TEST_H, N - 1 - o);
+    const v = viewsFrom(idx, people, asOf, H, false);
+    for (let h = 1; h <= H; h++) {
+      const target = idx.held[o + h];
+      const kind = kindEffect(idx, progBy, asOf, progBy[target]?.kind);
+      const adj = (kind?.factor || 1) * seasonFactor(v.season, target, v.recent);
+      recs.push({
+        o, h, target, ti: o + h, actual: y[o + h], adj,
+        bu: v.proj.total[h], td: v.td[h], last: y[o], avg4: mean(y.slice(Math.max(0, o - 3), o + 1)),
+      });
     }
   }
-  const byGroup = ORDER.map((g) => {
-    const rs = rows.filter((r) => r.g === g);
-    return { g, label: GROUP_LABEL[g], people: rs.length, expected: rs.reduce((n, r) => n + r.chance, 0) * (effect?.factor || 1) };
-  }).filter((x) => x.people);
-  return { t, total, sd, firstTimers: ft * (effect?.factor || 1), effect, rows, byGroup, table };
+  // blend with the weight that was known at the time (no peeking), then judge
+  for (const r of recs) {
+    r.w = wFor(recs, r.h, r.o);                       // outcomes known by the origin Sunday
+    r.fc = (r.w * r.bu + (1 - r.w) * r.td) * r.adj;
+    r.err = r.actual - r.fc;
+  }
+  return recs;
 }
 
-/* forecast the next Sunday, test the method on the last 8 Sundays, and list who could be brought back */
+/* the forecast: the next HORIZON Sundays from the last recorded one; tests; and who could be brought back */
 export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
-  let next = addDays(latest, 7);
-  while (next < today) next = addDays(next, 7);
-  const f = forecastFor(idx, people, next, { progBy, kind: progBy[next]?.kind });
-  // how good was it? forecast each of the last 8 Sundays from the data before it
-  const tests = [];
-  for (const t of idx.held.slice(-BACKTEST)) {
-    if (idx.held.indexOf(t) < 8) continue;
-    const ft = forecastFor(idx, people, t, { progBy, kind: progBy[t]?.kind });
-    const actual = (idx.bySunday[t] || []).filter((r) => r.status === 'Present').length;
-    tests.push({ t, forecast: ft.total, actual, err: actual - ft.total });
+  // the Sundays to forecast: from `today` on; a planned "No meeting" is shown but does not count as a step
+  const targets = []; let step = 0; let shown = 0;
+  for (let k = 1; shown < HORIZON && k < 80; k++) {
+    const d = addDays(latest, 7 * k);
+    if (progBy[d]?.kind === 'No meeting') { if (d >= today) targets.push({ t: d, none: true }); continue; }
+    step++;
+    if (d >= today) { targets.push({ t: d, step }); shown++; }
   }
-  const mae = tests.length ? tests.reduce((n, x) => n + Math.abs(x.err), 0) / tests.length : null;
-  const bias = tests.length ? tests.reduce((n, x) => n + x.err, 0) / tests.length : 0;
-  const spread = tests.length >= 3 ? Math.sqrt(tests.reduce((n, x) => n + (x.err - bias) ** 2, 0) / (tests.length - 1)) : null;
-  // correct a steady over/under-forecast seen in the test, and size the range from the test (80% range)
-  const point = Math.max(0, f.total + (tests.length >= 4 ? bias : 0));
-  const half = 1.28 * Math.max(f.sd, spread || 0);
-  const within = tests.filter((x) => Math.abs(x.err - bias) <= half).length;
-  // people who missed last Sunday – each one brought back is one more than the forecast
-  const away = f.rows.filter((r) => r.a >= 1).sort((a, b) => b.chance - a.chance);
+  const real = targets.filter((x) => !x.none);
+  if (!real.length) return null;
+  const maxStep = real[real.length - 1].step;
+
+  const recs = rollingTests(idx, people, progBy);
+  const W = [0, 1, 2, 3, 4].map((h) => (h ? wFor(recs, h, Infinity) : 0));
+  const wAt = (h) => W[Math.min(h, TEST_H)];
+
+  // how far off, at each distance: the spread of the relative errors, leaning on a prior when there are few tests
+  const sigma = [0];
+  for (let h = 1; h <= maxStep; h++) {
+    const r = recs.filter((x) => x.h === Math.min(h, TEST_H) && x.fc > 0);
+    const rel = r.map((x) => x.err / x.fc);
+    const prior = 0.1 + 0.015 * h;
+    const s2 = (rel.reduce((n, e) => n + e * e, 0) + 3 * prior * prior) / (rel.length + 3);
+    sigma[h] = Math.max(Math.sqrt(s2) * (h > TEST_H ? 1 + 0.07 * (h - TEST_H) : 1), sigma[h - 1] || 0);
+  }
+
+  const v = viewsFrom(idx, people, latest, maxStep, true);
+  const first = real[0];
+  const weeks = targets.map((x) => {
+    if (x.none) return { t: x.t, none: true, program: progBy[x.t]?.kind };
+    const kind = kindEffect(idx, progBy, latest, progBy[x.t]?.kind);
+    const season = seasonFactor(v.season, x.t, v.recent);
+    const adj = (kind?.factor || 1) * season;
+    const w = wAt(x.step);
+    const bu = v.proj.total[x.step]; const td = v.td[x.step];
+    const point = Math.max(0, (w * bu + (1 - w) * td) * adj);
+    const relBinom = bu > 0 ? Math.sqrt(v.proj.vr[x.step]) / bu : 0;
+    const half = 1.28 * Math.max(sigma[x.step], relBinom) * point;
+    return {
+      t: x.t, step: x.step, point, low: Math.max(0, Math.floor(point - half)), high: Math.ceil(point + half),
+      program: progBy[x.t]?.kind || null, kind, season, bu, td, w,
+    };
+  });
+  const head = weeks.find((x) => !x.none);
+
+  // group split for the first Sunday: the people-up view, scaled to the forecast
+  const scale = v.proj.total[first.step] > 0 ? head.point / v.proj.total[first.step] : 1;
+  const byGroup = ORDER.map((g) => ({
+    g, label: GROUP_LABEL[g], people: v.proj.rows.filter((r) => r.g === g).length,
+    expected: (v.proj.byG[first.step][g] || 0) * scale,
+  })).filter((x) => x.people || x.expected >= 0.05);
+
+  // the tests, seen from one Sunday ahead, and how the method did against simple guesses
+  const tests = recs.filter((x) => x.h === 1).map((x) => ({ t: x.target, forecast: x.fc, actual: x.actual, err: x.err }));
+  const mae = (rs, f) => (rs.length ? mean(rs.map((x) => Math.abs(x.actual - f(x)))) : null);
+  const compare = [1, 4].map((h) => {
+    const rs = recs.filter((x) => x.h === h);
+    return { h, n: rs.length, method: mae(rs, (x) => x.fc), people: mae(rs, (x) => x.bu * x.adj), trend: mae(rs, (x) => x.td * x.adj), last: mae(rs, (x) => x.last), avg4: mae(rs, (x) => x.avg4) };
+  }).filter((c) => c.n >= 3);
+  const bias = tests.length ? mean(tests.map((x) => x.err)) : 0;
+  const maeNext = tests.length ? mean(tests.map((x) => Math.abs(x.err))) : null;
+  const half1 = (head.high - head.low) / 2;
+  const within = tests.filter((x) => Math.abs(x.err) <= half1).length;
+
+  // people who missed last Sunday – the ones most likely to come back first
+  const away = v.proj.rows.filter((r) => r.a >= 1 && r.ch[first.step] >= 0.05).map((r) => ({ p: r.p, g: r.g, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, cameOf: r.cameOf }))
+    .sort((a, b) => b.chance - a.chance || a.a - b.a);
+
   return {
-    next, point, low: Math.max(0, Math.floor(point - half)), high: Math.ceil(point + half),
-    f, tests, mae, bias, within,
+    next: head.t, point: head.point, low: head.low, high: head.high,
+    weeks, last: presentOn(idx, latest), history: idx.held.filter((s) => s <= latest).slice(-8).map((t) => ({ t, n: presentOn(idx, t) })),
+    f: { effect: head.kind, season: head.season, byGroup, firstTimers: v.proj.arrivals[first.step] * scale },
+    tests, mae: maeNext, bias, within, compare, weight: W[1],
     away, awayExpected: away.reduce((n, r) => n + r.chance, 0),
   };
 }
