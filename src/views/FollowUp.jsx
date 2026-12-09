@@ -9,8 +9,8 @@ const RULE = {
   consistent: 'Of those who came last Sunday and missed this one: the ones who had come 4+ Sundays in a row.',
   two: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays.`,
   three: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays.`,
-  four: `Not one-time comers. Informal members only if they came at least once in the last ${Math.round(RECENT_DAYS / 30)} months.`,
-  once: `New comers who came only once, in the last ${Math.round(RECENT_DAYS / 30)} months, and not this Sunday – a call to welcome them back.`,
+  four: `New comers who were ever regular – 2 Sundays in a row or 3+ Sundays at any time. Informal members only if they came at least once in the last ${Math.round(RECENT_DAYS / 30)} months.`,
+  once: 'Every new comer who has come only once, the most recent at the top – to keep and call when needed. The same whichever Sunday is chosen.',
 };
 const GROUPS = ['Leader', 'Member', 'Active Informal Member', 'Active New Comer', 'Inactive New Comer'];
 
@@ -31,14 +31,22 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
     return { p, r, f: personFacts(p, marks, idx.held, sel, semStart), dots: last6.map((s) => marks[s]?.status), wasActive: marks[monthAgo]?.active };
   }), [idx, sel, personBy, semStart, monthAgo, last6.join()]); // eslint-disable-line
 
+  // "came only once" looks at everyone up to the latest Sunday, whichever Sunday is chosen
+  const everyone = useMemo(() => D.people.filter((p) => !p.archived && p.category === 'New Comer').map((p) => {
+    const marks = idx.byPerson[p.id] || {};
+    const last = idx.held[idx.held.length - 1];
+    const r = marks[last] || Object.values(marks).sort((a, b) => b.sunday.localeCompare(a.sunday))[0] || { category: p.category };
+    return { p, r, f: personFacts(p, marks, idx.held, last, semStart), dots: last6.map((s) => marks[s]?.status) };
+  }), [D.people, idx, semStart, last6.join()]); // eslint-disable-line
+  const pool = (l) => (l.all ? everyone : people);
   const LISTS = [
     ...CALL_LISTS,
     { key: 'inactive', label: 'New comers who went inactive this month', accent: 'var(--c-newcomer)', test: (x) => x.r.category === 'New Comer' && !x.r.active && x.wasActive },
     { key: 'promising', label: 'Promising new comers to encourage', accent: 'var(--lime-2)', test: (x) => x.f.promising },
   ];
   const active = LISTS.find((l) => l.key === list);
-  const shown = people.filter(active.test).filter((x) => group === 'All' || groupOfRow(x.r) === group)
-    .sort((a, b) => (b.f.consistent - a.f.consistent) || (b.f.streak - a.f.streak) || GROUPS.indexOf(groupOfRow(a.r)) - GROUPS.indexOf(groupOfRow(b.r)) || a.p.name.localeCompare(b.p.name));
+  const shown = pool(active).filter(active.test).filter((x) => group === 'All' || groupOfRow(x.r) === group)
+    .sort((a, b) => (active.key === 'once' ? (b.f.lastSeen || '').localeCompare(a.f.lastSeen || '') : 0) || (b.f.consistent - a.f.consistent) || (b.f.streak - a.f.streak) || GROUPS.indexOf(groupOfRow(a.r)) - GROUPS.indexOf(groupOfRow(b.r)) || a.p.name.localeCompare(b.p.name));
   const calledCount = shown.filter((x) => x.r.called).length;
 
   // by responsible leader
@@ -65,7 +73,7 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
       <div className="fu-cards" role="tablist" aria-label="Follow-up lists">
         {LISTS.map((l) => (
           <button key={l.key} role="tab" aria-selected={list === l.key} className={`fu-card ${list === l.key ? 'on' : ''}`} style={{ '--accent': l.accent }} onClick={() => setList(l.key)}>
-            <b>{people.filter(l.test).length}</b><span>{l.label}</span>
+            <b>{pool(l).filter(l.test).length}</b><span>{l.label}</span>
           </button>
         ))}
       </div>
@@ -74,7 +82,7 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
         <div className="card-head" style={{ padding: '14px 14px 0' }}>
           <div>
             <div className="card-title">{active.label}</div>
-            <div className="card-sub">{etLabel(sel, true)} · {shown.length ? `${calledCount} of ${shown.length} called so far` : 'Nobody on this list'}</div>
+            <div className="card-sub">{active.all ? "Everyone so far" : etLabel(sel, true)} · {shown.length ? `${calledCount} of ${shown.length} called so far` : 'Nobody on this list'}</div>
             {RULE[active.key] && <div className="card-sub small muted">{RULE[active.key]}</div>}
           </div>
         </div>
@@ -83,12 +91,12 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
             {['All', ...GROUPS].map((g) => (
               <button key={g} className={`chipbtn ${group === g ? 'on' : ''}`} onClick={() => setGroup(g)}>
                 {g !== 'All' && <span className="dot" style={{ background: CAT_COLOR[g] }} />}{g === 'All' ? 'All groups' : SHORT[g]}
-                <span className="n">{people.filter(active.test).filter((x) => g === 'All' || groupOfRow(x.r) === g).length}</span>
+                <span className="n">{pool(active).filter(active.test).filter((x) => g === 'All' || groupOfRow(x.r) === g).length}</span>
               </button>
             ))}
           </div>
         </div>
-        {shown.length === 0 ? <div className="empty">Nobody here for {etLabel(sel)}.</div> : shown.map((x) => <Row key={x.p.id} x={x} sel={sel} saveMark={saveMark} openPerson={openPerson} canMark={perm.mark} />)}
+        {shown.length === 0 ? <div className="empty">Nobody here for {etLabel(sel)}.</div> : shown.map((x) => <Row key={x.p.id} x={x} sel={active.all ? x.r.sunday || idx.held[idx.held.length - 1] : sel} saveMark={saveMark} openPerson={openPerson} canMark={perm.mark} />)}
       </section>
 
       <div className="dash-grid">

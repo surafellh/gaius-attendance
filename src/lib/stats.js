@@ -120,13 +120,15 @@ export function personFacts(p, marks = {}, held, s, semesterStart) {
   const came = win.map((d) => marks[d]?.status === 'Present');
   const recentVisits = came.filter(Boolean).length;
   const twoInRow = came.some((c, i) => c && came[i + 1]);
+  const all = upto.map((d) => marks[d]?.status === 'Present');
+  const everRegular = all.some((c, i) => c && all[i + 1]) || all.filter(Boolean).length >= 3;
   return {
     thisWeek: marks[s]?.status, lastWeek: prev ? marks[prev]?.status : undefined,
     streak, consistent: bestBefore >= 4, bestRun: best,
     semPresent, semRate: sem.length ? semPresent / (semHeld || 1) : null,
     sinceRate: since.length ? sincePresent / since.length : null, sinceCount: since.length, visits: upto.filter((d) => marks[d]?.status === 'Present').length,
     lastSeen: [...upto].reverse().find((d) => marks[d]?.status === 'Present'),
-    firstPresent, recentVisits, regular: twoInRow || recentVisits >= 3, recentFrom: from,
+    firstPresent, recentVisits, regular: twoInRow || recentVisits >= 3, everRegular, recentFrom: from,
     promising: p.category === 'New Comer' && since.length >= 4 && sincePresent / since.length >= 0.5 && best >= 4,
   };
 }
@@ -142,9 +144,11 @@ export const CALL_LISTS = [
   { key: 'consistent', label: '…of them were coming 4+ weeks in a row', accent: 'var(--absent)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' && x.f.consistent && followed(x) },
   { key: 'two', label: 'Missed 2 Sundays in a row', accent: 'var(--warn)', test: (x) => x.f.streak === 2 && followed(x) },
   { key: 'three', label: 'Missed 3 Sundays in a row', accent: 'var(--absent)', test: (x) => x.f.streak === 3 && followed(x) },
-  // 4+: everyone but one-time comers, and informal members only if they came at least once in the last 3 months
-  { key: 'four', label: 'Missed 4 or more in a row', accent: 'var(--absent)', test: (x) => x.f.streak >= 4 && (isNc(x.r) ? x.f.visits >= 2 : x.r?.category === 'Active Informal Member' ? x.f.recentVisits >= 1 : counts(x.r)) },
-  { key: 'once', label: 'Came only once – call them', accent: 'var(--lime-2)', center: true, test: (x) => isNc(x.r) && x.f.visits === 1 && x.f.thisWeek !== 'Present' && x.f.lastSeen > x.f.recentFrom },
+  // 4+: new comers who were ever regular (2 Sundays in a row or 3+ at any time, no time limit);
+  //     informal members only if they came at least once in the last 3 months
+  { key: 'four', label: 'Missed 4 or more in a row', accent: 'var(--absent)', test: (x) => x.f.streak >= 4 && (isNc(x.r) ? x.f.everRegular : x.r?.category === 'Active Informal Member' ? x.f.recentVisits >= 1 : counts(x.r)) },
+  // everyone who ever came only once – a list to keep, the same whichever Sunday is chosen (x is as of the latest Sunday)
+  { key: 'once', label: 'Came only once', accent: 'var(--lime-2)', center: true, all: true, test: (x) => isNc(x.r) && x.f.visits === 1 },
 ];
 export const callList = (key) => CALL_LISTS.find((l) => l.key === key);
 
