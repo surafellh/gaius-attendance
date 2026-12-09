@@ -1,8 +1,17 @@
 import { useMemo, useState } from 'react';
 import { etLabel, semesterOf, semesterStart } from '../lib/ethiopian';
-import { SHORT, pct, personFacts, counts, groupOfRow, FOLLOWED } from '../lib/stats';
+import { SHORT, pct, personFacts, counts, groupOfRow, FOLLOWED, CALL_LISTS, RECENT_DAYS } from '../lib/stats';
 import { WeekPicker, Icon, Initials, CAT_COLOR, MiniDots, telLink } from './common';
 
+// who is on each list, in one line under its title
+const RULE = {
+  dropped: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays. One-time comers are on their own list.`,
+  consistent: 'Of those who came last Sunday and missed this one: the ones who had come 4+ Sundays in a row.',
+  two: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays.`,
+  three: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays.`,
+  four: `Not one-time comers. Informal members only if they came at least once in the last ${Math.round(RECENT_DAYS / 30)} months.`,
+  once: `New comers who came only once, in the last ${Math.round(RECENT_DAYS / 30)} months, and not this Sunday – a call to welcome them back.`,
+};
 const GROUPS = ['Leader', 'Member', 'Active Informal Member', 'Active New Comer', 'Inactive New Comer'];
 
 export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, personBy, saveMark, openPerson, perm }) {
@@ -23,10 +32,7 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
   }), [idx, sel, personBy, semStart, monthAgo, last6.join()]); // eslint-disable-line
 
   const LISTS = [
-    { key: 'dropped', label: 'Came last Sunday, missed this one', accent: 'var(--warn)', test: (x) => counts(x.r) && x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' },
-    { key: 'consistent', label: '…of them were coming 4+ weeks in a row', accent: 'var(--absent)', test: (x) => counts(x.r) && x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' && x.f.consistent },
-    { key: 'two', label: 'Missed 2 Sundays in a row', accent: 'var(--warn)', test: (x) => counts(x.r) && x.f.streak === 2 },
-    { key: 'three', label: 'Missed 3 or more in a row', accent: 'var(--absent)', test: (x) => counts(x.r) && x.f.streak >= 3 },
+    ...CALL_LISTS,
     { key: 'inactive', label: 'New comers who went inactive this month', accent: 'var(--c-newcomer)', test: (x) => x.r.category === 'New Comer' && !x.r.active && x.wasActive },
     { key: 'promising', label: 'Promising new comers to encourage', accent: 'var(--lime-2)', test: (x) => x.f.promising },
   ];
@@ -69,6 +75,7 @@ export default function FollowUp({ idx, latest, week, setWeek, calInfo, D, perso
           <div>
             <div className="card-title">{active.label}</div>
             <div className="card-sub">{etLabel(sel, true)} · {shown.length ? `${calledCount} of ${shown.length} called so far` : 'Nobody on this list'}</div>
+            {RULE[active.key] && <div className="card-sub small muted">{RULE[active.key]}</div>}
           </div>
         </div>
         <div className="scroll-x" style={{ padding: '10px 14px 4px' }}>
@@ -125,7 +132,7 @@ function Row({ x, sel, saveMark, openPerson, canMark }) {
           {x.p.responsible && x.r.category !== 'New Comer' && <span>with {x.p.responsible}</span>}
           {x.f.consistent && x.f.thisWeek === 'Absent' && <span className="tag bad">was consistent</span>}
           {x.f.streak >= 2 && <span className="tag">{x.f.streak} weeks</span>}
-          {x.r.category === 'New Comer' && <span>{pct(x.f.sinceRate)} since first visit</span>}
+          {x.r.category === 'New Comer' && (x.f.visits === 1 ? <span className="tag">came once · {etLabel(x.f.lastSeen)}</span> : <span>{pct(x.f.sinceRate)} since first visit</span>)}
           <MiniDots statuses={x.dots} />
         </span>
         {(x.p.invited_by || x.r.category === 'New Comer') && (
@@ -153,12 +160,7 @@ export function FollowCards({ idx, latest, personBy, openPerson }) {
     const marks = idx.byPerson[p.id] || {};
     return { p, r, f: personFacts(p, marks, idx.held, sel, semStart), dots: last6.map((s) => marks[s]?.status) };
   }), [idx, sel, personBy, semStart, last6.join()]); // eslint-disable-line
-  const LISTS = [
-    { key: 'dropped', label: 'Came last Sunday, missed this one', accent: 'var(--warn)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' },
-    { key: 'consistent', label: '…of them were coming 4+ weeks in a row', accent: 'var(--absent)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' && x.f.consistent },
-    { key: 'two', label: 'Missed 2 Sundays in a row', accent: 'var(--warn)', test: (x) => x.f.streak === 2 },
-    { key: 'three', label: 'Missed 3 or more in a row', accent: 'var(--absent)', test: (x) => x.f.streak >= 3 },
-  ];
+  const LISTS = CALL_LISTS.filter((l) => !l.center);
   const cur = LISTS.find((l) => l.key === open);
   return (
     <section className="card">

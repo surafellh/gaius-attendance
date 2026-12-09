@@ -1,7 +1,7 @@
 // The HQ side: every center's numbers at once. HQ looks at leaders, members and informal members;
 // totals still count everyone who came.
 import { centerCtx } from '../lib/scope';
-import { FOLLOWED, personFacts, readiness } from '../lib/stats';
+import { FOLLOWED, personFacts, readiness, dropCount, CALL_LISTS } from '../lib/stats';
 import { toEthiopian, ET_MONTHS, semesterOf, semesterStart, monthRange } from '../lib/ethiopian';
 
 export const CENTER_COLORS = ['#4f8a12', '#2a78d6', '#eb6834', '#8a5cd6', '#e0a100', '#0f9bb5', '#d6457a', '#6b7d2a'];
@@ -21,8 +21,7 @@ export function sundayNumbers(x, s = x.latest) {
   const prev = prevS ? summaries[prevS] : null;
   if (!cur) return { s, recorded: false };
   const L = cur.byCat.Leader, M = cur.byCat.Member;
-  const rows = idx.bySunday[s] || [];
-  const dropped = rows.filter((r) => FOLLOWED.includes(r.category) && r.status === 'Absent' && idx.byPerson[r.person_id]?.[prevS]?.status === 'Present').length;
+  const dropped = dropCount(idx, x.personBy, s, (r) => FOLLOWED.includes(r.category));
   return {
     s, recorded: true, present: cur.present, prevPresent: prev?.present ?? null,
     leaders: L.present, leadersTotal: L.total, members: M.present, membersTotal: M.total,
@@ -58,7 +57,7 @@ export function followedPeople(x) {
   const semHeld = x.idx.held.filter((d) => d >= semStart && d <= s);
   return x.D.people.filter((p) => !p.archived && FOLLOWED.includes(p.category)).map((p) => {
     const marks = x.idx.byPerson[p.id] || {};
-    return { p, c: x.c, f: personFacts(p, marks, x.idx.held, s, semStart), dots: semHeld.map((d) => marks[d]?.status), row: marks[s] };
+    return { p, c: x.c, f: personFacts(p, marks, x.idx.held, s, semStart), dots: semHeld.map((d) => marks[d]?.status), row: marks[s], r: marks[s] || { category: p.category } };
   });
 }
 
@@ -71,12 +70,8 @@ export function promising(x, n = 5) {
   }).filter((v) => v.r.weeksIn >= 4 && v.r.sinceRate != null).sort((a, b) => b.r.sinceRate - a.r.sinceRate || b.r.weeksIn - a.r.weeksIn).slice(0, n);
 }
 
-export const FOLLOW_LISTS = [
-  { key: 'dropped', label: 'Came last Sunday, missed this one', accent: 'var(--warn)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' },
-  { key: 'consistent', label: '…who had been coming 4+ weeks in a row', accent: 'var(--absent)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' && x.f.consistent },
-  { key: 'two', label: 'Missed 2 Sundays in a row', accent: 'var(--warn)', test: (x) => x.f.streak === 2 },
-  { key: 'three', label: 'Missed 3 or more in a row', accent: 'var(--absent)', test: (x) => x.f.streak >= 3 },
-];
+// HQ follows leaders, members and informal members only – the same lists as the center's Calls page
+export const FOLLOW_LISTS = CALL_LISTS.filter((l) => !l.center);
 
 /* everything dated between from and to: HQ activities, HQ and center events, every center's planned dates (no done / not done) */
 export function agenda(R, from, to) {

@@ -1,7 +1,7 @@
 import { useMemo, useState, cloneElement, Fragment } from 'react';
 import { DEFAULT_CONFIG } from '../lib/config';
 import { etLabel, fmtGreg, toEthiopian, ET_MONTHS, ET_MONTHS_AM, semesterOf, semNo, semYear, monthOf, monthRange, monthLabel, addMonths, semesterStart, semesterEnd, semName } from '../lib/ethiopian';
-import { pct, counts, readiness, READY_RATE, FOLLOWED } from '../lib/stats';
+import { pct, readiness, READY_RATE, FOLLOWED, dropCount } from '../lib/stats';
 import { WeekPicker, Meter, Delta, CAT_COLOR, Initials, Icon, PeriodPicker, periodOf } from './common';
 import { StackedBars, RateLines } from './Charts';
 import { meetingInfo, whenText } from './Meeting';
@@ -54,8 +54,7 @@ export default function Dashboard({ idx, summaries, latest, week, setWeek, calIn
   });
 
   const rows = idx.bySunday[sel] || [];
-  const callable = (r) => (hq ? FOLLOWED.includes(r.category) : counts(r));
-  const dropped = rows.filter((r) => callable(r) && personBy[r.person_id] && r.status === 'Absent' && idx.byPerson[r.person_id]?.[prevS]?.status === 'Present').length;
+  const dropped = dropCount(idx, personBy, sel, (r) => !hq || FOLLOWED.includes(r.category));
   const firstTimers = D.people.filter((p) => p.week_joined === sel).length;
 
   // new comers in the period

@@ -114,15 +114,46 @@ export function personFacts(p, marks = {}, held, s, semesterStart) {
   const sincePresent = since.filter((d) => marks[d]?.status === 'Present').length;
   const prev = upto[upto.length - 2];
   const firstPresent = upto.find((d) => marks[d]?.status === 'Present');
+  // the last 3 months: is the person a regular? (2 Sundays in a row, or 3+ Sundays at any time in that window)
+  const from = shift(s, -RECENT_DAYS);
+  const win = upto.filter((d) => d > from);
+  const came = win.map((d) => marks[d]?.status === 'Present');
+  const recentVisits = came.filter(Boolean).length;
+  const twoInRow = came.some((c, i) => c && came[i + 1]);
   return {
     thisWeek: marks[s]?.status, lastWeek: prev ? marks[prev]?.status : undefined,
     streak, consistent: bestBefore >= 4, bestRun: best,
     semPresent, semRate: sem.length ? semPresent / (semHeld || 1) : null,
     sinceRate: since.length ? sincePresent / since.length : null, sinceCount: since.length, visits: upto.filter((d) => marks[d]?.status === 'Present').length,
     lastSeen: [...upto].reverse().find((d) => marks[d]?.status === 'Present'),
-    firstPresent,
+    firstPresent, recentVisits, regular: twoInRow || recentVisits >= 3, recentFrom: from,
     promising: p.category === 'New Comer' && since.length >= 4 && sincePresent / since.length >= 0.5 && best >= 4,
   };
+}
+
+/* The call lists – one definition for the Calls page, the dashboard, the menu badge, HQ and the meeting.
+   x = { r: that Sunday's row, f: personFacts }. New comers count only when they are regulars in the last 3 months
+   (came 2 Sundays in a row, or 3+ Sundays at any time) – one-time comers have their own list. */
+export const RECENT_DAYS = 91;
+const isNc = (r) => r?.category === 'New Comer';
+const followed = (x) => (isNc(x.r) ? x.f.regular : counts(x.r));
+export const CALL_LISTS = [
+  { key: 'dropped', label: 'Came last Sunday, missed this one', accent: 'var(--warn)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' && followed(x) },
+  { key: 'consistent', label: '…of them were coming 4+ weeks in a row', accent: 'var(--absent)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' && x.f.consistent && followed(x) },
+  { key: 'two', label: 'Missed 2 Sundays in a row', accent: 'var(--warn)', test: (x) => x.f.streak === 2 && followed(x) },
+  { key: 'three', label: 'Missed 3 Sundays in a row', accent: 'var(--absent)', test: (x) => x.f.streak === 3 && followed(x) },
+  // 4+: everyone but one-time comers, and informal members only if they came at least once in the last 3 months
+  { key: 'four', label: 'Missed 4 or more in a row', accent: 'var(--absent)', test: (x) => x.f.streak >= 4 && (isNc(x.r) ? x.f.visits >= 2 : x.r?.category === 'Active Informal Member' ? x.f.recentVisits >= 1 : counts(x.r)) },
+  { key: 'once', label: 'Came only once – call them', accent: 'var(--lime-2)', center: true, test: (x) => isNc(x.r) && x.f.visits === 1 && x.f.thisWeek !== 'Present' && x.f.lastSeen > x.f.recentFrom },
+];
+export const callList = (key) => CALL_LISTS.find((l) => l.key === key);
+
+/* how many came last Sunday and missed Sunday s (the "need a call" number); keep = which rows may count */
+export function dropCount(idx, personBy, s, keep = () => true) {
+  const prevS = idx.held[idx.held.indexOf(s) - 1];
+  const t = callList('dropped').test;
+  return (idx.bySunday[s] || []).filter((r) => keep(r) && personBy[r.person_id] && r.status === 'Absent' && idx.byPerson[r.person_id]?.[prevS]?.status === 'Present'
+    && t({ r, f: personFacts(personBy[r.person_id], idx.byPerson[r.person_id], idx.held, s) })).length;
 }
 
 const DAY = 86400000;

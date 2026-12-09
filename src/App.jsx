@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { supabase, fetchAll } from './lib/supabase';
 import { latestSunday, todayIso, semesterOf, semesterStart, etLabel } from './lib/ethiopian';
-import { indexAttendance, ncActiveOn, weekSummary } from './lib/stats';
+import { indexAttendance, ncActiveOn, weekSummary, dropCount } from './lib/stats';
 import { can, roleName, setRoleNames, setRoles } from './lib/roles';
 import { HelpButton } from './views/Help';
 import Shell from './views/Shell';
@@ -278,9 +278,7 @@ function Main({ profile: realProfile }) {
   };
 
   const alerts = useMemo(() => {
-    const rows = idx.bySunday[latest] || [];
-    return rows.filter((r) => r.status === 'Absent' && personBy[r.person_id] && r.category !== 'Inactive Informal Member' && !(r.category === 'New Comer' && !r.active)
-      && idx.byPerson[r.person_id]?.[idx.held[idx.held.indexOf(latest) - 1]]?.status === 'Present').length;
+    return dropCount(idx, personBy, latest);
   }, [idx, latest, personBy]);
 
   const unread = (D.messages || []).filter((m) => (perm.switchCenter ? !m.from_hq : m.from_hq) && !(D.reads || []).some((x) => x.message_id === m.id)).length;
