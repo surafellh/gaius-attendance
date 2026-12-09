@@ -1,4 +1,4 @@
-import { ForecastStrip, useForecast } from './Forecast';
+import { ForecastStrip, NewcomerOutlook, useForecast } from './Forecast';
 import { useMemo, useState } from 'react';
 import { etLabel, semesterOf, semesterStart } from '../lib/ethiopian';
 import { SHORT, pct, personFacts, counts, groupOfRow, FOLLOWED, CALL_LISTS, RECENT_DAYS } from '../lib/stats';
@@ -105,6 +105,7 @@ export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, ca
         {shown.length === 0 ? <div className="empty">Nobody here for {etLabel(sel)}.</div> : shown.map((x) => <Row key={x.p.id} x={x} sel={active.all ? x.r.sunday || idx.held[idx.held.length - 1] : sel} saveMark={saveMark} openPerson={openPerson} canMark={perm.mark} />)}
       </section>
 
+      {set !== 'other' && (!week || week === latest) && <NewcomerOutlook fc={fc} openPerson={openPerson} />}
       {set !== 'other' && <div className="dash-grid">
         <section className="card">
           <div className="card-head"><div><div className="card-title">By responsible leader</div><div className="card-sub">Who each leader follows up, absences on {etLabel(sel)} and calls made.</div></div></div>

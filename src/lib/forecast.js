@@ -144,7 +144,7 @@ function buildModel(idx, people, asOf, live) {
     const f = featsAt(h, cum, h.length, a, firstIdx);
     const z0 = M.beta[M.gi[g] ?? M.gi.Member] + M.beta[nG + 2] * f[0] + M.beta[nG + 3] * f[1] + M.beta[nG + 4] * f[2];
     const own = h.slice(-OWN);
-    persons.push({ p, g, a, z0, cameOf: [own.filter((x) => x.came).length, own.length], lastCame: [...h].reverse().find((x) => x.came)?.s });
+    persons.push({ p, g, a, z0, cameOf: [own.filter((x) => x.came).length, own.length], lastCame: [...h].reverse().find((x) => x.came)?.s, visits: cum[cum.length - 1], dots: h.slice(-6).map((x) => (x.came ? 'Present' : 'Absent')) });
   }
   return { t, M, persons, ft: firstTimersPerSunday(idx, t) };
 }
@@ -370,7 +370,16 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
   const away = v.proj.rows.filter((r) => r.a >= 1 && r.ch[first.step] >= 0.05).map((r) => ({ p: r.p, g: r.g, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, cameOf: r.cameOf }))
     .sort((a, b) => b.chance - a.chance || a.a - b.a);
 
+  // who came last Sunday: each has their own chance of coming again
+  const came = v.proj.rows.filter((r) => r.a === 0).map((r) => ({ p: r.p, g: r.g, a: 0, chance: r.ch[first.step], lastCame: r.lastCame, cameOf: r.cameOf }));
+  // new comers seen in the last 3 months – came last Sunday or not – each with their own chance, to reach before Sunday
+  const since = back(head.t, 91);
+  const newcomers = v.proj.rows.filter((r) => r.g === 'New Comer' && r.lastCame && r.lastCame >= since)
+    .map((r) => ({ p: r.p, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, visits: r.visits, dots: r.dots, cameOf: r.cameOf }))
+    .sort((a, b) => a.chance - b.chance);
+
   return {
+    came, cameExpected: came.reduce((n, r) => n + r.chance, 0), newcomers,
     next: head.t, point: head.point, low: head.low, high: head.high,
     weeks, last: presentOn(idx, latest), history: idx.held.filter((s) => s <= latest).slice(-8).map((t) => ({ t, n: presentOn(idx, t) })),
     f: { effect: head.kind, season: head.season, byGroup, firstTimers: v.proj.arrivals[first.step] * scale },

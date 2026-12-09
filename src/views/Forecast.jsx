@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { forecastNext } from '../lib/forecast';
 import { etLabel, fmtGreg, toEthiopian } from '../lib/ethiopian';
 import { SHORT } from '../lib/stats';
-import { Icon, telLink } from './common';
+import { Icon, Initials, MiniDots, telLink } from './common';
 import { DlButton } from './TableDownload';
 
 const r0 = (x) => Math.round(x);
@@ -29,10 +29,56 @@ export function ForecastStrip({ fc, go }) {
     <section className="card fc-strip">
       <div className="fc-strip-num"><b>{r0(fc.point)}</b><span>expected on {etLabel(fc.next)}<br /><span className="muted">likely {fc.low}–{fc.high}</span></span></div>
       <p className="small" style={{ margin: 0 }}>
-        Of the <b>{fc.away.length}</b> people who are away, the forecast expects only about <b>{r0(fc.awayExpected)}</b> back.
-        Every one you call back is one more than the forecast.
+        Came last Sunday: <b>{fc.came.length}</b>, about <b>{r0(fc.cameExpected)}</b> of them again ·
+        away: <b>{fc.away.length}</b>, about <b>{r0(fc.awayExpected)}</b> back ·
+        first-timers: about <b>{fc.f.firstTimers.toFixed(1)}</b>. Every one you call back is one more than the forecast.
         {go && <> <button className="link small" onClick={go}>The coming Sundays and who to call</button></>}
       </p>
+    </section>
+  );
+}
+
+/* every new comer seen in the last 3 months with their own chance for next Sunday – to reach them before it */
+const BANDS = [
+  { key: 'mid', label: 'Could go either way', note: 'a call or visit this week can make the difference', test: (c) => c >= 0.3 && c < 0.7 },
+  { key: 'low', label: 'Not likely to come', note: 'they are drifting – a call from the person who invited them helps most', test: (c) => c < 0.3 },
+  { key: 'high', label: 'Likely to come', note: 'a short welcome message keeps them coming', test: (c) => c >= 0.7 },
+];
+export function NewcomerOutlook({ fc, openPerson }) {
+  const [band, setBand] = useState('mid');
+  if (!fc || !fc.newcomers.length) return null;
+  const by = Object.fromEntries(BANDS.map((b) => [b.key, fc.newcomers.filter((r) => b.test(r.chance))]));
+  const cur = BANDS.find((b) => b.key === band);
+  const list = band === 'high' ? [...by.high].sort((a, b) => a.chance - b.chance) : band === 'low' ? [...by.low].sort((a, b) => b.chance - a.chance) : by.mid;
+  return (
+    <section className="card">
+      <div className="card-head"><div>
+        <div className="card-title">New comers before {etLabel(fc.next)}</div>
+        <div className="card-sub">Each new comer seen in the last 3 months, with their own chance of coming next Sunday – whether they came last Sunday or not. Reach them before Sunday, not after they miss.</div>
+      </div></div>
+      <div className="chips" style={{ flexWrap: 'wrap', marginBottom: 6 }}>
+        {BANDS.map((b) => <button key={b.key} className={`chipbtn ${band === b.key ? 'on' : ''}`} aria-pressed={band === b.key} onClick={() => setBand(b.key)}>{b.label} <span className="muted">{by[b.key].length}</span></button>)}
+      </div>
+      <p className="small muted" style={{ margin: '0 0 6px' }}>{cur.label}: {cur.note}.</p>
+      {list.length === 0 ? <p className="muted small">Nobody here this week.</p> : list.map((r) => {
+        const tel = telLink(r.p.phone);
+        return (
+          <div className="list-row" key={r.p.id}>
+            <Initials name={r.p.name} category="New Comer" />
+            <button className="pinfo" onClick={() => openPerson?.(r.p.id)}>
+              <span className="pname">{r.p.name}</span>
+              <span className="pmeta">
+                <span className={`tag ${r.chance >= 0.7 ? 'ok' : r.chance < 0.3 ? 'bad' : ''}`}>{pc(r.chance)} chance</span>
+                <span>{r.a === 0 ? 'came last Sunday' : `missed ${r.a} in a row`}</span>
+                <span>came {r.visits} time{r.visits === 1 ? '' : 's'}</span>
+                <MiniDots statuses={r.dots} />
+              </span>
+              <span className="pmeta inviter">{r.p.invited_by ? <>Invited by <b>{r.p.invited_by}</b></> : 'Inviter not recorded'}{r.p.phone ? ` · ${r.p.phone}` : ''}</span>
+            </button>
+            {tel ? <a className="icon-btn call" href={tel} aria-label={`Call ${r.p.name}`}><Icon.phone /></a> : <span className="icon-btn" style={{ opacity: .3 }} title="No phone number"><Icon.phone /></span>}
+          </div>
+        );
+      })}
     </section>
   );
 }
@@ -194,7 +240,8 @@ export function ForecastPanel({ fc, openPerson }) {
           </p>
 
           <div className="fc-call">
-            <b>Calls can beat it.</b> {fc.away.length} people are away; the forecast counts on only about {r0(fc.awayExpected)} of them coming. Each one you call back is one more. Below, the likeliest to come are first.
+            <div>Came last Sunday: <b>{fc.came.length}</b> people – each has their own chance of coming again; about <b>{r0(fc.cameExpected)}</b> expected.</div>
+            <div><b>Calls can beat it.</b> {fc.away.length} people are away; the forecast counts on only about {r0(fc.awayExpected)} of them coming. Each one you call back is one more. Below, the likeliest to come are first. New comers – including those who came last Sunday – are on the Calls page under “New comers before {etLabel(fc.next)}”.</div>
           </div>
           <CallList fc={fc} openPerson={openPerson} />
 
