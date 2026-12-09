@@ -43,7 +43,7 @@ export function ForecastStrip({ fc, go }) {
 const BANDS = [
   { key: 'mid', label: 'Could go either way', note: 'a call this week can make the difference – start here', test: (c) => c >= 0.4 && c < 0.7 },
   { key: 'maybe', label: 'Probably not', note: 'they are slipping – a call, or a visit from the person who invited them', test: (c) => c >= 0.15 && c < 0.4 },
-  { key: 'low', label: 'Not likely · came in last 6 months', note: 'away for a while but seen this half-year – a friendly call to keep in touch. Most recent first, then who came most in the last 3 months', test: (c, r, fc) => c < 0.15 && r.lastCame >= fc.sixAgo, recent: true },
+  { key: 'low', label: 'Not likely · came in last 6 months', note: 'away for a while but seen this half-year – a friendly call to keep in touch. Who came most often first (last 3 months, then ever), then the most recent', test: (c, r, fc) => c < 0.15 && r.lastCame >= fc.sixAgo, recent: true },
   { key: 'gone', label: 'Not likely · not in 6 months', note: 'not seen for over 6 months – a call to say they are missed, when there is time', test: (c, r, fc) => c < 0.15 && !(r.lastCame >= fc.sixAgo), recent: true },
   { key: 'high', label: 'Likely to come', note: 'a short welcome or reminder message is enough', test: (c) => c >= 0.7 },
 ];
@@ -60,7 +60,8 @@ export function ReachList({ fc, openPerson, act = {} }) {
   if (!fc || !fc.reach?.length) return null;
   const pool = fc.reach.filter(WHO.find((w) => w.key === who).test);
   // the "not likely" groups: who came most recently first, then who came most in the last 3 months
-  const order = (b, xs) => (b.recent ? [...xs].sort((x, y) => (y.lastCame || '').localeCompare(x.lastCame || '') || (y.came3 || 0) - (x.came3 || 0)) : xs);
+  // the "not likely" groups: who came more often first (last 3 months, then ever), then who came most recently
+  const order = (b, xs) => (b.recent ? [...xs].sort((x, y) => (y.came3 || 0) - (x.came3 || 0) || (y.visits || 0) - (x.visits || 0) || (y.lastCame || '').localeCompare(x.lastCame || '')) : xs);
   const by = Object.fromEntries(BANDS.map((b) => [b.key, order(b, pool.filter((r) => b.test(r.chance, r, fc)))]));
   const cur = BANDS.find((b) => b.key === band);
   const list = by[band];
@@ -176,61 +177,13 @@ async function copyText(text) {
 }
 
 /* the forecast on the Attendance page: one line when closed, everything when open */
-export function ForecastPanel({ fc, openPerson, page = false, act = {} }) {
+export function ForecastPanel({ fc, openPerson, page = false, act = {}, part }) {
   const [open0, setOpen] = useState(false);
   const open = page || open0;
   const real = useMemo(() => (fc ? fc.weeks.filter((w) => !w.none) : []), [fc]);
   if (!fc) return null;
   const f = fc.f;
-  return (
-    <section className="card fc-panel" data-dl-own="">
-      <button className="fc-head" onClick={() => !page && setOpen(!open)} aria-expanded={open} disabled={page}>
-        <span className="fc-num">{r0(fc.point)}</span>
-        <span className="fc-head-t">
-          <b>Forecast · {etLabel(fc.next, true)}</b>
-          <small>likely {fc.low}–{fc.high} · last Sunday {fc.last} · {page ? `the next ${real.length} Sundays below` : open ? 'tap to close' : `see the next ${real.length} Sundays and who to call`}</small>
-        </span>
-        {!page && <span className="fc-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>}
-      </button>
-      {open && (
-        <div className="fc-body">
-          <Chart history={fc.history} weeks={fc.weeks} />
-          <p className="tiny muted" style={{ margin: '0 0 10px' }}>Grey bars: how many came. Green dots: forecast, with the likely range as a band. Likely = 2 Sundays in 3 fall inside. The range gets wider the further ahead it looks, which is why it only looks 3 Sundays ahead – the coming Sunday is the one to act on.</p>
-
-          <div data-dl-scope="" data-dl-title="Forecast – coming Sundays">
-            <div className="tdl-bar" data-dl-own=""><DlButton /></div>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="gtable left">
-                <thead><tr><th>Sunday</th><th>Program</th><th className="num">Expected</th><th className="num">Likely (2 in 3)</th><th className="num">Almost surely (9 in 10)</th><th>What moves it</th></tr></thead>
-                <tbody>
-                  {fc.weeks.map((w) => (
-                    <tr key={w.t}>
-                      <td data-dl={`${etLabel(w.t, true)} (${fmtGreg(w.t)})`}>{etLabel(w.t)} <span className="muted tiny">{fmtGreg(w.t)}</span></td>
-                      <td>{w.program || <span className="faint">not planned</span>}</td>
-                      {w.none
-                        ? <td className="num" colSpan={4} data-dl="No meeting">No meeting planned</td>
-                        : <>
-                          <td className="num" data-dl={r0(w.point)}><b>{r0(w.point)}</b></td>
-                          <td className="num" data-dl={`${w.low}–${w.high}`}><b>{w.low}–{w.high}</b></td>
-                          <td className="num muted" data-dl={`${w.wideLow}–${w.wideHigh}`}>{w.wideLow}–{w.wideHigh}</td>
-                          <td className="small" data-dl={[w.hol && `${w.hol.name} celebration${w.hol.n ? ` ${sgn(w.hol.factor)}` : ''}`, w.kind && `${w.kind.kind} ${sgn(w.kind.factor)}`, Math.abs(w.season - 1) >= 0.02 && `time of year ${sgn(w.season)}`].filter(Boolean).join(', ')}>
-                            {w.hol && <span className="tag ok" title={w.hol.n ? `From ${w.hol.n} past celebration Sunday${w.hol.n === 1 ? '' : 's'}` : 'No past celebration Sunday recorded yet – no change until there is one'}>{w.hol.name} celebration{w.hol.n ? ` ${sgn(w.hol.factor)}` : ''}</span>}
-                            {w.kind && <span className="tag sun">{w.kind.kind} {sgn(w.kind.factor)}</span>}
-                            {Math.abs(w.season - 1) >= 0.02 && <span className="tag sun">time of year {sgn(w.season)}</span>}
-                          </td>
-                        </>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <p className="small" style={{ margin: '12px 0 4px' }}>
-            <b>{etLabel(fc.next)} by group:</b>{' '}
-            {f.byGroup.map((g) => `${g.label} ${r0(g.expected)}`).join(' · ')} · first-time visitors {f.firstTimers.toFixed(1)}
-          </p>
-
+  const bottomPart = (<>
           <div className="fc-call">
             <div>Came last Sunday: <b>{fc.came.length}</b> people – each has their own chance of coming again; about <b>{r0(fc.cameExpected)}</b> expected.</div>
             <div><b>{fc.away.length} people missed last Sunday.</b> Going by how often people like them come back, about {r0(fc.awayExpected)} of them will come this Sunday on their own – that {r0(fc.awayExpected)} is already inside the forecast of {r0(fc.point)}. Every extra one you bring back with a call is above the forecast. They are in “Who to reach before Sunday” above, grouped by their chance.</div>
@@ -270,6 +223,58 @@ export function ForecastPanel({ fc, openPerson, page = false, act = {} }) {
               </div>
             )}
           </details>
+  </>);
+  if (part === 'bottom') return <section className="card fc-panel" data-dl-own=""><div className="fc-body">{bottomPart}</div></section>;
+  return (
+    <section className="card fc-panel" data-dl-own="">
+      <button className="fc-head" onClick={() => !page && setOpen(!open)} aria-expanded={open} disabled={page}>
+        <span className="fc-num">{r0(fc.point)}</span>
+        <span className="fc-head-t">
+          <b>Forecast · {etLabel(fc.next, true)}</b>
+          <small>likely {fc.low}–{fc.high} · last Sunday {fc.last} · {page ? `the next ${real.length} Sundays` : open ? 'tap to close' : `see the next ${real.length} Sundays and who to call`}</small>
+        </span>
+        {!page && <span className="fc-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>}
+      </button>
+      {open && (
+        <div className="fc-body">
+          {!page && <Chart history={fc.history} weeks={fc.weeks} />}
+          <p className="tiny muted" style={{ margin: '0 0 10px' }}>Likely = 2 Sundays in 3 fall inside. The range gets wider the further ahead it looks, so it only looks 3 Sundays ahead – the coming Sunday is the one to act on.</p>
+
+          <div data-dl-scope="" data-dl-title="Forecast – coming Sundays">
+            <div className="tdl-bar" data-dl-own=""><DlButton /></div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="gtable left">
+                <thead><tr><th>Sunday</th><th>Program</th><th className="num">Expected</th><th className="num">Likely (2 in 3)</th><th className="num">Almost surely (9 in 10)</th><th>What moves it</th></tr></thead>
+                <tbody>
+                  {fc.weeks.map((w) => (
+                    <tr key={w.t}>
+                      <td data-dl={`${etLabel(w.t, true)} (${fmtGreg(w.t)})`}>{etLabel(w.t)} <span className="muted tiny">{fmtGreg(w.t)}</span></td>
+                      <td>{w.program || <span className="faint">not planned</span>}</td>
+                      {w.none
+                        ? <td className="num" colSpan={4} data-dl="No meeting">No meeting planned</td>
+                        : <>
+                          <td className="num" data-dl={r0(w.point)}><b>{r0(w.point)}</b></td>
+                          <td className="num" data-dl={`${w.low}–${w.high}`}><b>{w.low}–{w.high}</b></td>
+                          <td className="num muted" data-dl={`${w.wideLow}–${w.wideHigh}`}>{w.wideLow}–{w.wideHigh}</td>
+                          <td className="small" data-dl={[w.hol && `${w.hol.name} celebration${w.hol.n ? ` ${sgn(w.hol.factor)}` : ''}`, w.kind && `${w.kind.kind} ${sgn(w.kind.factor)}`, Math.abs(w.season - 1) >= 0.02 && `time of year ${sgn(w.season)}`].filter(Boolean).join(', ')}>
+                            {w.hol && <span className="tag ok" title={w.hol.n ? `From ${w.hol.n} past celebration Sunday${w.hol.n === 1 ? '' : 's'}` : 'No past celebration Sunday recorded yet – no change until there is one'}>{w.hol.name} celebration{w.hol.n ? ` ${sgn(w.hol.factor)}` : ''}</span>}
+                            {w.kind && <span className="tag sun">{w.kind.kind} {sgn(w.kind.factor)}</span>}
+                            {Math.abs(w.season - 1) >= 0.02 && <span className="tag sun">time of year {sgn(w.season)}</span>}
+                          </td>
+                        </>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <p className="small" style={{ margin: '12px 0 4px' }}>
+            <b>{etLabel(fc.next)} by group:</b>{' '}
+            {f.byGroup.map((g) => `${g.label} ${r0(g.expected)}`).join(' · ')} · first-time visitors {f.firstTimers.toFixed(1)}
+          </p>
+
+          {part !== 'top' && bottomPart}
         </div>
       )}
     </section>
@@ -283,8 +288,9 @@ export default function ForecastPage({ idx, D, latest, today, progBy, openPerson
   if (!fc) return <section className="card"><p className="muted">Working out the forecast… It needs at least 8 Sundays of attendance.</p></section>;
   return (
     <>
+      <ForecastPanel fc={fc} openPerson={openPerson} page act={act} part="top" />
       <ReachList fc={fc} openPerson={openPerson} act={act} />
-      <ForecastPanel fc={fc} openPerson={openPerson} page act={act} />
+      <ForecastPanel fc={fc} openPerson={openPerson} page act={act} part="bottom" />
       {fc.knownAway?.length > 0 && (
         <section className="card">
           <div className="card-title">Known to be away</div>
