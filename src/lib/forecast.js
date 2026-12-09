@@ -10,8 +10,8 @@
       week: someone who is away comes back sometimes, someone who came keeps coming only as often as
       they usually do. So a few weak weeks do not simply repeat – numbers settle back towards what
       each person is like. First-time visitors arrive at the usual pace and some of them keep coming.
-   2. From the weekly numbers (a damped trend). It follows the total of each Sunday, its level and its
-      direction, and lets the direction fade out over the weeks ahead.
+   2. From the weekly numbers. It follows the level of the Sunday totals; the recent direction is not carried
+      forward, so a rise or fall that may not last is not assumed to continue.
 
    On top of the blend: how Sundays of the planned program kind (teaching, worship night…) drew compared
    with an average one, and how this time of the year went last year (needs about a year of records).
@@ -123,7 +123,8 @@ function learn(idx, t) {
 function firstTimersPerSunday(idx, t) {
   const first = {};
   for (const [pid, m] of Object.entries(idx.byPerson)) for (const r of Object.values(m)) if (r.status === 'Present' && (!first[pid] || r.sunday < first[pid])) first[pid] = r.sunday;
-  const weeks = idx.held.filter((s) => s < t && s !== idx.held[0]).slice(-OWN);
+  // over the last 26 Sundays (6 months), not only the last few: a busy stretch of first-time visitors is not assumed to last
+  const weeks = idx.held.filter((s) => s < t && s !== idx.held[0]).slice(-26);
   if (!weeks.length) return 0;
   const set = new Set(weeks);
   return Object.values(first).filter((d) => set.has(d)).length / weeks.length;
@@ -215,8 +216,9 @@ function holt(y, steps) {
     const r = holtRun(y, a, b, ph);
     if (!best || r.sse < best.sse) best = { ...r, ph };
   }
-  let damp = 0;
-  for (let h = 1; h <= steps; h++) { damp += best.ph ** h; out[h] = Math.max(0, best.l + damp * best.t); }
+  // only the current level is carried forward, not the direction: a rise (or fall) of the last weeks can come from
+  // things that may not last, so the forecast does not assume it continues
+  for (let h = 1; h <= steps; h++) out[h] = Math.max(0, best.l);
   return out;
 }
 

@@ -199,8 +199,8 @@ export function ForecastPanel({ fc, openPerson, page = false, act = {}, part }) 
             <summary>How it’s worked out, and how well it did</summary>
             <ul className="small">
               <li><b>Each person has a chance of coming.</b> It is learned from this center’s last 6 months: how long they have been away, how often they came in their last 12 and 26 Sundays, how long they have been around, and their group. Looking further ahead, the chance is carried forward week by week, so a quiet week does not simply repeat – people come back, or drift away, as people like them did.</li>
-              <li><b>First-time visitors</b> arrive at the usual pace and some of them keep coming.</li>
-              <li><b>The weekly numbers</b> are followed too (their level and direction, with the direction fading out). The two views are blended; each gets the weight it earned on the past Sundays ({pc(fc.weight)} on the people view for the next Sunday).</li>
+              <li><b>First-time visitors</b> arrive at their usual pace over the last 6 months, and some of them keep coming.</li>
+              <li><b>The weekly numbers</b> are followed too – their current level only; a recent rise or fall is not assumed to continue. The two views are blended; each gets the weight it earned on the past Sundays ({pc(fc.weight)} on the people view for the next Sunday).</li>
               <li><b>Planned program and time of year.</b> Sundays of the planned kind that usually draw more or fewer people, and how this time of year went last year (it needs about a year of records), adjust the number.</li>
               <li><b>The range</b> (likely = 2 Sundays in 3; almost surely = 9 in 10) is how far off it was, after correcting any steady lean, at each distance, when the same method forecast past Sundays from the data before them. Rain, holidays, exams and special events can still move the real number, and so can your calls.</li>
             </ul>
