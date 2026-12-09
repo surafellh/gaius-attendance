@@ -10,6 +10,7 @@ import Bulk from './views/Bulk';
 import Dashboard from './views/Dashboard';
 import Attendance from './views/Attendance';
 import FollowUp from './views/FollowUp';
+import ForecastPage from './views/Forecast';
 import People from './views/People';
 import AccountPanel, { loadPrefs, applyPrefs } from './views/Account';
 import Departments from './views/Departments';
@@ -362,6 +363,7 @@ function Main({ profile: realProfile }) {
             {tab2 === 'home' && <Dashboard {...ctx} />}
             {tab2 === 'attendance' && <Attendance {...ctx} />}
             {tab2 === 'calls' && <FollowUp {...ctx} />}
+            {tab2 === 'forecast' && <ForecastPage {...ctx} />}
             {tab2 === 'callsmore' && <FollowUp {...ctx} set="other" key="other" />}
             {tab2 === 'people' && <People {...ctx} />}
             {tab2 === 'bulk' && <Bulk {...ctx} />}

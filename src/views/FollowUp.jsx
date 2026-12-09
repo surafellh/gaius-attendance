@@ -1,4 +1,3 @@
-import { ForecastStrip, NewcomerOutlook, useForecast } from './Forecast';
 import { useMemo, useState } from 'react';
 import { etLabel, semesterOf, semesterStart } from '../lib/ethiopian';
 import { SHORT, pct, personFacts, counts, groupOfRow, FOLLOWED, CALL_LISTS, RECENT_DAYS } from '../lib/stats';
@@ -16,7 +15,6 @@ const RULE = {
 const GROUPS = ['Leader', 'Member', 'Active Informal Member', 'Active New Comer', 'Inactive New Comer'];
 
 export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, calInfo, D, personBy, saveMark, openPerson, perm, progBy, today, go }) {
-  const fc = useForecast({ idx, D, latest, today, progBy });
   const leaderName = (a) => (a.leader_id && personBy[a.leader_id]?.name) || a.leader_name || '—';
   const sel = week || latest;
   const [list, setList] = useState(set === 'other' ? 'four' : 'dropped');
@@ -75,7 +73,6 @@ export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, ca
     <div className="page">
       <WeekPicker value={week} latest={latest} onChange={setWeek} held={idx.held} info={calInfo} allowLatest />
 
-      {set !== 'other' && (!week || week === latest) && <ForecastStrip fc={fc} go={go ? () => go('attendance') : null} />}
       <div className="fu-cards" role="tablist" aria-label="Follow-up lists">
         {CARDS.map((l) => (
           <button key={l.key} role="tab" aria-selected={active.key === l.key} className={`fu-card ${active.key === l.key ? 'on' : ''}`} style={{ '--accent': l.accent }} onClick={() => setList(l.key)}>
@@ -105,7 +102,6 @@ export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, ca
         {shown.length === 0 ? <div className="empty">Nobody here for {etLabel(sel)}.</div> : shown.map((x) => <Row key={x.p.id} x={x} sel={active.all ? x.r.sunday || idx.held[idx.held.length - 1] : sel} saveMark={saveMark} openPerson={openPerson} canMark={perm.mark} />)}
       </section>
 
-      {set !== 'other' && (!week || week === latest) && <NewcomerOutlook fc={fc} openPerson={openPerson} />}
       {set !== 'other' && <div className="dash-grid">
         <section className="card">
           <div className="card-head"><div><div className="card-title">By responsible leader</div><div className="card-sub">Who each leader follows up, absences on {etLabel(sel)} and calls made.</div></div></div>

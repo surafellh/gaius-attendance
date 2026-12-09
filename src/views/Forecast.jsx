@@ -187,20 +187,21 @@ function CallList({ fc, openPerson }) {
 }
 
 /* the forecast on the Attendance page: one line when closed, everything when open */
-export function ForecastPanel({ fc, openPerson }) {
-  const [open, setOpen] = useState(false);
+export function ForecastPanel({ fc, openPerson, page = false }) {
+  const [open0, setOpen] = useState(false);
+  const open = page || open0;
   const real = useMemo(() => (fc ? fc.weeks.filter((w) => !w.none) : []), [fc]);
   if (!fc) return null;
   const f = fc.f;
   return (
     <section className="card fc-panel" data-dl-own="">
-      <button className="fc-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button className="fc-head" onClick={() => !page && setOpen(!open)} aria-expanded={open} disabled={page}>
         <span className="fc-num">{r0(fc.point)}</span>
         <span className="fc-head-t">
           <b>Forecast · {etLabel(fc.next, true)}</b>
-          <small>likely {fc.low}–{fc.high} · last Sunday {fc.last} · {open ? 'tap to close' : `see the next ${real.length} Sundays and who to call`}</small>
+          <small>likely {fc.low}–{fc.high} · last Sunday {fc.last} · {page ? `the next ${real.length} Sundays below` : open ? 'tap to close' : `see the next ${real.length} Sundays and who to call`}</small>
         </span>
-        <span className="fc-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        {!page && <span className="fc-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>}
       </button>
       {open && (
         <div className="fc-body">
@@ -242,7 +243,13 @@ export function ForecastPanel({ fc, openPerson }) {
 
           <div className="fc-call">
             <div>Came last Sunday: <b>{fc.came.length}</b> people – each has their own chance of coming again; about <b>{r0(fc.cameExpected)}</b> expected.</div>
-            <div><b>Calls can beat it.</b> {fc.away.length} people are away; the forecast counts on only about {r0(fc.awayExpected)} of them coming. Each one you call back is one more. Below, the likeliest to come are first. New comers – including those who came last Sunday – are on the Calls page under “New comers before {etLabel(fc.next)}”.</div>
+            <div><b>Calls can beat it.</b> {fc.away.length} people are away; the forecast counts on only about {r0(fc.awayExpected)} of them coming. Each one you call back is one more. Below, the likeliest to come are first.</div>
+            {fc.call.known ? (
+              <div>
+                <b>What calls did here:</b> people called after missing a Sunday came back {fc.call.odds >= 1.1 ? `${fc.call.odds.toFixed(1)} times as likely (in odds)` : fc.call.odds <= 0.9 ? 'less often' : 'about as often'} as similar people not called ({fc.call.n} calls ticked so far){fc.call.odds < 1.1 ? ' – calls often go to the hardest cases, so this can hide their effect; keep ticking them' : ''}.
+                {fc.call.gain > 0.5 && <> Calling the {fc.call.notCalled} not yet called could add about <b>+{r0(fc.call.gain)}</b>. Tick “called” on the Calls page and the forecast goes up.</>}
+              </div>
+            ) : <div className="muted">Tick “called” on the Calls page when you call someone: after about 15 ticked calls the forecast learns how much calls bring people back here, and counts them.</div>}
           </div>
           <CallList fc={fc} openPerson={openPerson} />
 
@@ -277,5 +284,17 @@ export function ForecastPanel({ fc, openPerson }) {
         </div>
       )}
     </section>
+  );
+}
+
+/* the Forecast tab (Attendance › Forecast): the coming Sundays, each new comer's chance, who to call first */
+export default function ForecastPage({ idx, D, latest, today, progBy, openPerson }) {
+  const fc = useForecast({ idx, D, latest, today, progBy });
+  if (!fc) return <section className="card"><p className="muted">Working out the forecast… It needs at least 8 Sundays of attendance.</p></section>;
+  return (
+    <>
+      <ForecastPanel fc={fc} openPerson={openPerson} page />
+      <NewcomerOutlook fc={fc} openPerson={openPerson} />
+    </>
   );
 }

@@ -45,7 +45,7 @@ const presentOn = (idx, s) => (idx.bySunday[s] || []).filter((r) => r.status ===
 function historyBefore(idx, pid, t) {
   const marks = idx.byPerson[pid] || {};
   const out = [];
-  for (const s of idx.held) { if (s >= t) break; const r = marks[s]; if (r && (r.status === 'Present' || r.status === 'Absent')) out.push({ s, came: r.status === 'Present', cat: r.category }); }
+  for (const s of idx.held) { if (s >= t) break; const r = marks[s]; if (r && (r.status === 'Present' || r.status === 'Absent')) out.push({ s, came: r.status === 'Present', cat: r.category, called: !!r.called }); }
   return out;
 }
 const streakOf = (h) => { let a = 0; for (let i = h.length - 1; i >= 0 && !h[i].came; i--) a++; return a; };
@@ -53,7 +53,7 @@ const streakOf = (h) => { let a = 0; for (let i = h.length - 1; i >= 0 && !h[i].
 /* The chance that a person comes on a Sunday, learned from this center's own last 6 months as a logistic model:
    the group, how many Sundays in a row they have been away (their gap), how often they came in their last 12
    and last 26 Sundays, and how long they have been around. Fitted by a few rounds of regularised Newton steps. */
-const NF = 5;                       // shared features: log(1+gap), "came last Sunday", own rate 12, own rate 26, log(1+tenure)
+const NF = 5;                       // shared features: log(1+gap), "came last Sunday", own rate 12, own rate 26, log(1+tenure); + 1: called after missing
 const CAP = 30;                     // gaps longer than this are treated alike
 const rateOf = (came, n) => (came + 1) / (n + 2);
 const gapFeat = (a) => [Math.log(1 + a), a === 0 ? 1 : 0];
@@ -90,6 +90,8 @@ function learn(idx, t) {
         const x = new Array(K).fill(0); x[g] = 1;
         const gf = gapFeat(a); x[groups.length] = gf[0]; x[groups.length + 1] = gf[1];
         const f = featsAt(h, cum, i, a, firstIdx); x[groups.length + 2] = f[0]; x[groups.length + 3] = f[1]; x[groups.length + 4] = f[2];
+        // were they called after missing the Sunday before? (the call is ticked on the Sunday they missed)
+        x[groups.length + 5] = i > 0 && !h[i - 1].came && h[i - 1].called ? 1 : 0;
         rows.push({ x, y: h[i].came ? 1 : 0 });
       }
       if (h[i].came) { a = 0; if (firstIdx < 0) firstIdx = i; } else if (firstIdx >= 0) a++;
@@ -114,7 +116,8 @@ function learn(idx, t) {
   }
   const base = {};
   for (const g of groups) { const rs = rows.filter((r) => r.x[gi[g]]); if (rs.length) base[g] = rs.reduce((n, r) => n + r.y, 0) / rs.length; }
-  return { groups, gi, beta, base, n: rows.length };
+  const nCalled = rows.filter((r) => r.x[groups.length + 5]).length;
+  return { groups, gi, beta, base, n: rows.length, nCalled };
 }
 
 function firstTimersPerSunday(idx, t) {
@@ -144,7 +147,9 @@ function buildModel(idx, people, asOf, live) {
     const f = featsAt(h, cum, h.length, a, firstIdx);
     const z0 = M.beta[M.gi[g] ?? M.gi.Member] + M.beta[nG + 2] * f[0] + M.beta[nG + 3] * f[1] + M.beta[nG + 4] * f[2];
     const own = h.slice(-OWN);
-    persons.push({ p, g, a, z0, cameOf: [own.filter((x) => x.came).length, own.length], lastCame: [...h].reverse().find((x) => x.came)?.s, visits: cum[cum.length - 1], dots: h.slice(-6).map((x) => (x.came ? 'Present' : 'Absent')) });
+    // called this week (ticked on the Sunday they missed): counts for the coming Sunday only
+    const called = a >= 1 && !!h[h.length - 1]?.called;
+    persons.push({ p, g, a, z0, called, callBoost: called ? M.beta[nG + 5] : 0, cameOf: [own.filter((x) => x.came).length, own.length], lastCame: [...h].reverse().find((x) => x.came)?.s, visits: cum[cum.length - 1], dots: h.slice(-6).map((x) => (x.came ? 'Present' : 'Absent')) });
   }
   return { t, M, persons, ft: firstTimersPerSunday(idx, t) };
 }
@@ -154,14 +159,14 @@ const pCome = (M, z0, s) => sigmoid(z0 + M.beta[M.groups.length] * Math.log(1 + 
 
 /* carry every person's chance forward `steps` Sundays (a small Markov chain on the gap since they last came),
    and add the first-time visitors of each week and the part of them that keeps coming */
-function chain(M, z0, a, steps) {
+function chain(M, z0, a, steps, boost = 0) {
   let v = new Array(CAP + 1).fill(0); v[Math.min(a, CAP)] = 1;
   const ch = new Array(steps + 1).fill(0);
   for (let s = 1; s <= steps; s++) {
     const nv = new Array(CAP + 1).fill(0); let pc = 0;
     for (let b = 0; b <= CAP; b++) {
       if (!v[b]) continue;
-      const c = v[b] * pCome(M, z0, b); pc += c; nv[0] += c; nv[Math.min(b + 1, CAP)] += v[b] - c;
+      const c = v[b] * pCome(M, z0 + (s === 1 ? boost : 0), b); pc += c; nv[0] += c; nv[Math.min(b + 1, CAP)] += v[b] - c;
     }
     v = nv; ch[s] = pc;
   }
@@ -174,7 +179,7 @@ function project(model, steps) {
   const byG = Array.from({ length: steps + 1 }, () => ({}));
   const rows = [];
   for (const q of persons) {
-    const ch = chain(M, q.z0, q.a, steps);
+    const ch = chain(M, q.z0, q.a, steps, q.callBoost);
     for (let s = 1; s <= steps; s++) { total[s] += ch[s]; vr[s] += ch[s] * (1 - ch[s]); byG[s][q.g] = (byG[s][q.g] || 0) + ch[s]; }
     rows.push({ ...q, ch });
   }
@@ -372,7 +377,7 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
   const within = tests.filter((x) => Math.abs(x.err - lean[1] * x.forecast) <= half1).length;
 
   // people who missed last Sunday – the ones most likely to come back first
-  const away = v.proj.rows.filter((r) => r.a >= 1 && r.ch[first.step] >= 0.05).map((r) => ({ p: r.p, g: r.g, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, cameOf: r.cameOf }))
+  const away = v.proj.rows.filter((r) => r.a >= 1 && r.ch[first.step] >= 0.05).map((r) => ({ p: r.p, g: r.g, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, cameOf: r.cameOf, called: r.called }))
     .sort((a, b) => b.chance - a.chance || a.a - b.a);
 
   // who came last Sunday: each has their own chance of coming again
@@ -383,7 +388,19 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
     .map((r) => ({ p: r.p, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, visits: r.visits, dots: r.dots, cameOf: r.cameOf }))
     .sort((a, b) => a.chance - b.chance);
 
+  // what calls did here before: learned from people called after missing a Sunday (needs enough calls ticked)
+  const M = v.model.M; const cb = M.beta[M.groups.length + 5];
+  const callsKnown = M.nCalled >= 15;
+  const notCalled = away.filter((r) => !r.called);
+  const call = {
+    known: callsKnown, n: M.nCalled, odds: Math.exp(cb),
+    calledNow: away.filter((r) => r.called).length,
+    gain: callsKnown && cb > 0 ? notCalled.reduce((n, r) => n + (sigmoid(logit(r.chance) + cb) - r.chance), 0) : null,
+    notCalled: notCalled.length,
+  };
+
   return {
+    call,
     came, cameExpected: came.reduce((n, r) => n + r.chance, 0), newcomers,
     next: head.t, point: head.point, low: head.low, high: head.high, wideLow: head.wideLow, wideHigh: head.wideHigh,
     weeks, last: presentOn(idx, latest), history: idx.held.filter((s) => s <= latest).slice(-8).map((t) => ({ t, n: presentOn(idx, t) })),
