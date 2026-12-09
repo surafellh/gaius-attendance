@@ -205,23 +205,24 @@ export function ForecastPanel({ fc, openPerson }) {
       {open && (
         <div className="fc-body">
           <Chart history={fc.history} weeks={fc.weeks} />
-          <p className="tiny muted" style={{ margin: '0 0 10px' }}>Grey bars: how many came. Green dots: forecast, with the likely range as a band. The range gets wider the further ahead it looks.</p>
+          <p className="tiny muted" style={{ margin: '0 0 10px' }}>Grey bars: how many came. Green dots: forecast, with the likely range as a band. Likely = 2 Sundays in 3 fall inside. The range gets wider the further ahead it looks, which is why it only looks 3 Sundays ahead – the coming Sunday is the one to act on.</p>
 
           <div data-dl-scope="" data-dl-title="Forecast – coming Sundays">
             <div className="tdl-bar" data-dl-own=""><DlButton /></div>
             <div style={{ overflowX: 'auto' }}>
               <table className="gtable left">
-                <thead><tr><th>Sunday</th><th>Program</th><th className="num">Expected</th><th className="num">Likely between</th><th>What moves it</th></tr></thead>
+                <thead><tr><th>Sunday</th><th>Program</th><th className="num">Expected</th><th className="num">Likely (2 in 3)</th><th className="num">Almost surely (9 in 10)</th><th>What moves it</th></tr></thead>
                 <tbody>
                   {fc.weeks.map((w) => (
                     <tr key={w.t}>
                       <td data-dl={`${etLabel(w.t, true)} (${fmtGreg(w.t)})`}>{etLabel(w.t)} <span className="muted tiny">{fmtGreg(w.t)}</span></td>
                       <td>{w.program || <span className="faint">not planned</span>}</td>
                       {w.none
-                        ? <td className="num" colSpan={3} data-dl="No meeting">No meeting planned</td>
+                        ? <td className="num" colSpan={4} data-dl="No meeting">No meeting planned</td>
                         : <>
                           <td className="num" data-dl={r0(w.point)}><b>{r0(w.point)}</b></td>
-                          <td className="num" data-dl={`${w.low}–${w.high}`}>{w.low}–{w.high}</td>
+                          <td className="num" data-dl={`${w.low}–${w.high}`}><b>{w.low}–{w.high}</b></td>
+                          <td className="num muted" data-dl={`${w.wideLow}–${w.wideHigh}`}>{w.wideLow}–{w.wideHigh}</td>
                           <td className="small" data-dl={[w.kind && `${w.kind.kind} ${sgn(w.kind.factor)}`, Math.abs(w.season - 1) >= 0.02 && `time of year ${sgn(w.season)}`].filter(Boolean).join(', ')}>
                             {w.kind && <span className="tag sun">{w.kind.kind} {sgn(w.kind.factor)}</span>}
                             {Math.abs(w.season - 1) >= 0.02 && <span className="tag sun">time of year {sgn(w.season)}</span>}
@@ -252,7 +253,7 @@ export function ForecastPanel({ fc, openPerson }) {
               <li><b>First-time visitors</b> arrive at the usual pace and some of them keep coming.</li>
               <li><b>The weekly numbers</b> are followed too (their level and direction, with the direction fading out). The two views are blended; each gets the weight it earned on the past Sundays ({pc(fc.weight)} on the people view for the next Sunday).</li>
               <li><b>Planned program and time of year.</b> Sundays of the planned kind that usually draw more or fewer people, and how this time of year went last year (it needs about a year of records), adjust the number.</li>
-              <li><b>The range</b> is how far off it was, at each distance, when the same method forecast past Sundays from the data before them. Rain, holidays, exams and special events can still move the real number, and so can your calls.</li>
+              <li><b>The range</b> (likely = 2 Sundays in 3; almost surely = 9 in 10) is how far off it was, after correcting any steady lean, at each distance, when the same method forecast past Sundays from the data before them. Rain, holidays, exams and special events can still move the real number, and so can your calls.</li>
             </ul>
             {fc.compare.length > 0 && (
               <div style={{ overflowX: 'auto' }}>

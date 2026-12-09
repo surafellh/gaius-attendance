@@ -25,9 +25,9 @@ import { addDays, toEthiopian } from './ethiopian';
 const DAY_MS = 86400000;
 const TRAIN_DAYS = 182;     // learn from the last 6 months
 const OWN = 12;             // a person's own last 12 Sundays
-const HORIZON = 8;          // Sundays shown
-const TEST_H = 4;           // distances tested (1–4 Sundays ahead)
-const MAX_ORIGINS = 10;     // how many past Sundays to forecast from, in the tests
+const HORIZON = 3;          // Sundays shown – the coming one is the one to act on
+const TEST_H = 3;           // distances tested (1–3 Sundays ahead)
+const MAX_ORIGINS = 20;     // how many past Sundays to forecast from, in the tests (more tests → a surer, narrower range)
 const MIN_HISTORY = 8;      // Sundays needed before a test can start
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const mean = (xs) => (xs.length ? xs.reduce((n, x) => n + x, 0) / xs.length : 0);
@@ -318,14 +318,16 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
   const W = [0, 1, 2, 3, 4].map((h) => (h ? wFor(recs, h, Infinity) : 0));
   const wAt = (h) => W[Math.min(h, TEST_H)];
 
-  // how far off, at each distance: the spread of the relative errors, leaning on a prior when there are few tests
-  const sigma = [0];
+  // how far off, at each distance: first the steady lean (it ran high or low on the tests – corrected),
+  // then the spread around that lean, leaning on a small prior when there are few tests
+  const sigma = [0]; const lean = [0];
   for (let h = 1; h <= maxStep; h++) {
     const r = recs.filter((x) => x.h === Math.min(h, TEST_H) && x.fc > 0);
     const rel = r.map((x) => x.err / x.fc);
-    const prior = 0.1 + 0.015 * h;
-    const s2 = (rel.reduce((n, e) => n + e * e, 0) + 3 * prior * prior) / (rel.length + 3);
-    sigma[h] = Math.max(Math.sqrt(s2) * (h > TEST_H ? 1 + 0.07 * (h - TEST_H) : 1), sigma[h - 1] || 0);
+    lean[h] = r.length >= 4 ? rel.reduce((n, e) => n + e, 0) / (r.length + 3) : 0;
+    const prior = 0.07 + 0.01 * h;
+    const s2 = (rel.reduce((n, e) => n + (e - lean[h]) ** 2, 0) + prior * prior) / (rel.length + 1);
+    sigma[h] = Math.max(Math.sqrt(s2), sigma[h - 1] || 0);
   }
 
   const v = viewsFrom(idx, people, latest, maxStep, true);
@@ -337,11 +339,14 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
     const adj = (kind?.factor || 1) * season;
     const w = wAt(x.step);
     const bu = v.proj.total[x.step]; const td = v.td[x.step];
-    const point = Math.max(0, (w * bu + (1 - w) * td) * adj);
+    const point = Math.max(0, (w * bu + (1 - w) * td) * adj * (1 + lean[x.step]));
     const relBinom = bu > 0 ? Math.sqrt(v.proj.vr[x.step]) / bu : 0;
-    const half = 1.28 * Math.max(sigma[x.step], relBinom) * point;
+    const sd = Math.max(sigma[x.step], relBinom) * point;
+    // likely = 2 Sundays in 3 land here (±1 spread); the wide range holds 9 in 10
+    const half = sd; const wide = 1.645 * sd;
     return {
-      t: x.t, step: x.step, point, low: Math.max(0, Math.floor(point - half)), high: Math.ceil(point + half),
+      t: x.t, step: x.step, point, low: Math.max(0, Math.round(point - half)), high: Math.round(point + half),
+      wideLow: Math.max(0, Math.round(point - wide)), wideHigh: Math.round(point + wide),
       program: progBy[x.t]?.kind || null, kind, season, bu, td, w,
     };
   });
@@ -364,7 +369,7 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
   const bias = tests.length ? mean(tests.map((x) => x.err)) : 0;
   const maeNext = tests.length ? mean(tests.map((x) => Math.abs(x.err))) : null;
   const half1 = (head.high - head.low) / 2;
-  const within = tests.filter((x) => Math.abs(x.err) <= half1).length;
+  const within = tests.filter((x) => Math.abs(x.err - lean[1] * x.forecast) <= half1).length;
 
   // people who missed last Sunday – the ones most likely to come back first
   const away = v.proj.rows.filter((r) => r.a >= 1 && r.ch[first.step] >= 0.05).map((r) => ({ p: r.p, g: r.g, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, cameOf: r.cameOf }))
@@ -380,7 +385,7 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
 
   return {
     came, cameExpected: came.reduce((n, r) => n + r.chance, 0), newcomers,
-    next: head.t, point: head.point, low: head.low, high: head.high,
+    next: head.t, point: head.point, low: head.low, high: head.high, wideLow: head.wideLow, wideHigh: head.wideHigh,
     weeks, last: presentOn(idx, latest), history: idx.held.filter((s) => s <= latest).slice(-8).map((t) => ({ t, n: presentOn(idx, t) })),
     f: { effect: head.kind, season: head.season, byGroup, firstTimers: v.proj.arrivals[first.step] * scale },
     tests, mae: maeNext, bias, within, compare, weight: W[1],
