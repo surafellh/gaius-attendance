@@ -15,7 +15,7 @@ export function useForecast({ idx, D, latest, today, progBy }) {
   useEffect(() => {
     if (idx.held.length < 4) { setFc(null); return undefined; }
     const id = setTimeout(() => {
-      try { setFc(forecastNext(idx, D.people, latest, today, { progBy })); } catch (e) { console.error('forecast', e); setFc(null); }
+      try { setFc(forecastNext(idx, D.people, latest, today, { progBy, celebrate: D.center?.features?.celebrate || 'before' })); } catch (e) { console.error('forecast', e); setFc(null); }
     }, 40);
     return () => clearTimeout(id);
   }, [idx, D.people, latest, today, progBy]);

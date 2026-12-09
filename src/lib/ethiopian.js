@@ -159,19 +159,24 @@ export function fasika(gy) {
 }
 // the Sunday before a date (never the date itself)
 export const sundayBefore = (d) => addDays(d, -(weekdayOf(d) || 7));
+// the Sunday on or after a date
+export const sundayOnOrAfter = (d) => addDays(d, (7 - weekdayOf(d)) % 7);
 
-/* the holidays the centers celebrate – on the Sunday before the holiday itself */
-export function celebrationsOf(gy) {
+/* the holidays the centers celebrate. Each center says when (App admin › Centers): the Sunday before the holiday
+   (the default), the Sunday on or after it, or not at all. */
+export function celebrationsOf(gy, mode = 'before') {
+  if (mode === 'none') return [];
+  const pick = mode === 'after' ? sundayOnOrAfter : sundayBefore;
   const ny = iso(etNewYear(gy - 7));          // Meskerem 1 of the Ethiopian year starting in Sept of gy
   return [
-    { key: 'newyear', name: 'New Year (Enkutatash)', holiday: ny, sunday: sundayBefore(ny) },
-    { key: 'genna', name: 'Genna (Christmas)', holiday: `${gy}-01-07`, sunday: sundayBefore(`${gy}-01-07`) },
-    { key: 'fasika', name: 'Fasika (Easter)', holiday: fasika(gy), sunday: sundayBefore(fasika(gy)) },
+    { key: 'newyear', name: 'New Year (Enkutatash)', holiday: ny, sunday: pick(ny) },
+    { key: 'genna', name: 'Genna (Christmas)', holiday: `${gy}-01-07`, sunday: pick(`${gy}-01-07`) },
+    { key: 'fasika', name: 'Fasika (Easter)', holiday: fasika(gy), sunday: pick(fasika(gy)) },
   ];
 }
 // is Sunday d a celebration Sunday? → { key, name, holiday, sunday } or null
-export function celebrationOn(d) {
+export function celebrationOn(d, mode = 'before') {
   const gy = Number(d.slice(0, 4));
-  for (const y of [gy - 1, gy, gy + 1]) for (const c of celebrationsOf(y)) if (c.sunday === d) return c;
+  for (const y of [gy - 1, gy, gy + 1]) for (const c of celebrationsOf(y, mode)) if (c.sunday === d) return c;
   return null;
 }

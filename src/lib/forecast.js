@@ -250,10 +250,10 @@ function seasonFactor(byM, target, recent) {
 
 /* the celebration Sundays (New Year, Genna, Fasika – the Sunday before each): how the past ones drew compared with
    the 4 Sundays before them, pulled towards "no change" while there are few of them */
-function holidayEffect(idx, asOf, target) {
-  const c = celebrationOn(target);
+function holidayEffect(idx, asOf, target, mode) {
+  const c = celebrationOn(target, mode);
   if (!c) return null;
-  const past = idx.held.filter((s) => s <= asOf && celebrationOn(s));
+  const past = idx.held.filter((s) => s <= asOf && celebrationOn(s, mode));
   const ratios = past.map((s) => {
     const before = idx.held.filter((d) => d < s).slice(-4);
     const avg = mean(before.map((d) => presentOn(idx, d)));
@@ -297,7 +297,7 @@ const wFor = (recs, h, knownBy) => {
 };
 
 /* the rolling tests: forecast each of the last Sundays from the data before it, 1…4 Sundays ahead */
-function rollingTests(idx, people, progBy) {
+function rollingTests(idx, people, progBy, celebrate) {
   const N = idx.held.length;
   const y = idx.held.map((s) => presentOn(idx, s));
   const recs = [];
@@ -308,7 +308,7 @@ function rollingTests(idx, people, progBy) {
     for (let h = 1; h <= H; h++) {
       const target = idx.held[o + h];
       const kind = kindEffect(idx, progBy, asOf, progBy[target]?.kind);
-      const adj = (kind?.factor || 1) * seasonFactor(v.season, target, v.recent) * (holidayEffect(idx, asOf, target)?.factor || 1);
+      const adj = (kind?.factor || 1) * seasonFactor(v.season, target, v.recent) * (holidayEffect(idx, asOf, target, celebrate)?.factor || 1);
       recs.push({
         o, h, target, ti: o + h, actual: y[o + h], adj,
         bu: v.proj.total[h], td: v.td[h], last: y[o], avg4: mean(y.slice(Math.max(0, o - 3), o + 1)),
@@ -325,7 +325,7 @@ function rollingTests(idx, people, progBy) {
 }
 
 /* the forecast: the next HORIZON Sundays from the last recorded one; tests; and who could be brought back */
-export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
+export function forecastNext(idx, people, latest, today, { progBy = {}, celebrate = 'before' } = {}) {
   // the Sundays to forecast: from `today` on; a planned "No meeting" is shown but does not count as a step
   const targets = []; let step = 0; let shown = 0;
   for (let k = 1; shown < HORIZON && k < 80; k++) {
@@ -338,7 +338,7 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
   if (!real.length) return null;
   const maxStep = real[real.length - 1].step;
 
-  const recs = rollingTests(idx, people, progBy);
+  const recs = rollingTests(idx, people, progBy, celebrate);
   const W = [0, 1, 2, 3, 4].map((h) => (h ? wFor(recs, h, Infinity) : 0));
   const wAt = (h) => W[Math.min(h, TEST_H)];
 
@@ -360,7 +360,7 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
     if (x.none) return { t: x.t, none: true, program: progBy[x.t]?.kind };
     const kind = kindEffect(idx, progBy, latest, progBy[x.t]?.kind);
     const season = seasonFactor(v.season, x.t, v.recent);
-    const hol = holidayEffect(idx, latest, x.t);
+    const hol = holidayEffect(idx, latest, x.t, celebrate);
     const adj = (kind?.factor || 1) * season * (hol?.factor || 1);
     const w = wAt(x.step);
     const bu = v.proj.total[x.step]; const td = v.td[x.step];

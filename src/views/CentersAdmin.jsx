@@ -68,7 +68,14 @@ export default function CentersAdmin({ R, reload, setError }) {
                 <td key={c.id} className="num"><input type="checkbox" checked={featureOn(c, k)} aria-label={`${c.name}: ${l}`}
                   onChange={(e) => upd(c, { features: { ...(c.features || {}), [k]: e.target.checked } }, `${l} ${e.target.checked ? 'on' : 'off'}`)} /></td>
               ))}</tr>
-            ))}</tbody>
+            ))}
+              <tr><td>Holiday celebrations <span className="tiny muted">– New Year, Genna, Fasika; used by the forecast</span></td>{centers.filter((c) => c.active !== false).map((c) => (
+                <td key={c.id}><select value={c.features?.celebrate || 'before'} aria-label={`${c.name}: holiday celebrations`}
+                  onChange={(e) => upd(c, { features: { ...(c.features || {}), celebrate: e.target.value } }, `holiday celebrations: ${e.target.value}`)}>
+                  <option value="before">Sunday before</option><option value="after">Sunday on / after</option><option value="none">Not celebrated</option>
+                </select></td>
+              ))}</tr>
+            </tbody>
           </table>
         </div>
       </section>
