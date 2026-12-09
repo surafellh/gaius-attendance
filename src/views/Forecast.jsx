@@ -43,7 +43,8 @@ export function ForecastStrip({ fc, go }) {
 const BANDS = [
   { key: 'mid', label: 'Could go either way', note: 'a call this week can make the difference – start here', test: (c) => c >= 0.4 && c < 0.7 },
   { key: 'maybe', label: 'Probably not', note: 'they are slipping – a call, or a visit from the person who invited them', test: (c) => c >= 0.15 && c < 0.4 },
-  { key: 'low', label: 'Not likely', note: 'away for a while – a friendly call to keep in touch, not to push', test: (c) => c < 0.15 },
+  { key: 'low', label: 'Not likely · came in last 6 months', note: 'away for a while but seen this half-year – a friendly call to keep in touch. Most recent first, then who came most in the last 3 months', test: (c, r, fc) => c < 0.15 && r.lastCame >= fc.sixAgo, recent: true },
+  { key: 'gone', label: 'Not likely · not in 6 months', note: 'not seen for over 6 months – a call to say they are missed, when there is time', test: (c, r, fc) => c < 0.15 && !(r.lastCame >= fc.sixAgo), recent: true },
   { key: 'high', label: 'Likely to come', note: 'a short welcome or reminder message is enough', test: (c) => c >= 0.7 },
 ];
 const WHO = [
@@ -58,7 +59,9 @@ export function ReachList({ fc, openPerson, act = {} }) {
   const [msg, setMsg] = useState('');
   if (!fc || !fc.reach?.length) return null;
   const pool = fc.reach.filter(WHO.find((w) => w.key === who).test);
-  const by = Object.fromEntries(BANDS.map((b) => [b.key, pool.filter((r) => b.test(r.chance))]));
+  // the "not likely" groups: who came most recently first, then who came most in the last 3 months
+  const order = (b, xs) => (b.recent ? [...xs].sort((x, y) => (y.lastCame || '').localeCompare(x.lastCame || '') || (y.came3 || 0) - (x.came3 || 0)) : xs);
+  const by = Object.fromEntries(BANDS.map((b) => [b.key, order(b, pool.filter((r) => b.test(r.chance, r, fc)))]));
   const cur = BANDS.find((b) => b.key === band);
   const list = by[band];
   async function copy() {
@@ -90,6 +93,7 @@ export function ReachList({ fc, openPerson, act = {} }) {
               <span className={`tag ${r.chance >= 0.7 ? 'ok' : r.chance < 0.15 ? 'bad' : ''}`}>{pc(r.chance)} chance</span>
               <span>{SHORT[r.p.category] || r.p.category}</span>
               <span>{r.a === 0 ? 'came last Sunday' : `missed ${r.a} in a row`}</span>
+              {cur.recent && <span>last came {r.lastCame ? etLabel(r.lastCame) : '–'} · {r.came3 || 0} in 3 months</span>}
               {r.g === 'New Comer' && <span>came {r.visits} time{r.visits === 1 ? '' : 's'}</span>}
               <MiniDots statuses={r.dots} />
             </span>
