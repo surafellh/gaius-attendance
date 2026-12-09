@@ -38,46 +38,66 @@ export function ForecastStrip({ fc, go }) {
   );
 }
 
-/* every new comer seen in the last 3 months with their own chance for next Sunday – to reach them before it */
+/* One list to work from before Sunday: everyone who missed last Sunday and every new comer seen in the last 3 months,
+   each with their own chance of coming, in four groups by that chance. */
 const BANDS = [
-  { key: 'mid', label: 'Could go either way', note: 'a call or visit this week can make the difference', test: (c) => c >= 0.3 && c < 0.7 },
-  { key: 'low', label: 'Not likely to come', note: 'they are drifting – a call from the person who invited them helps most', test: (c) => c < 0.3 },
-  { key: 'high', label: 'Likely to come', note: 'a short welcome message keeps them coming', test: (c) => c >= 0.7 },
+  { key: 'mid', label: 'Could go either way', note: 'a call this week can make the difference – start here', test: (c) => c >= 0.4 && c < 0.7 },
+  { key: 'maybe', label: 'Probably not', note: 'they are slipping – a call, or a visit from the person who invited them', test: (c) => c >= 0.15 && c < 0.4 },
+  { key: 'low', label: 'Not likely', note: 'away for a while – a friendly call to keep in touch, not to push', test: (c) => c < 0.15 },
+  { key: 'high', label: 'Likely to come', note: 'a short welcome or reminder message is enough', test: (c) => c >= 0.7 },
 ];
-export function NewcomerOutlook({ fc, openPerson, act = {} }) {
+const WHO = [
+  { key: 'all', label: 'Everyone', test: () => true },
+  { key: 'nc', label: 'New comers', test: (r) => r.g === 'New Comer' },
+  { key: 'core', label: 'Leaders & members', test: (r) => ['Leader', 'Senior Leader', 'Member'].includes(r.g) },
+  { key: 'inf', label: 'Informal members', test: (r) => /Informal/.test(r.g) },
+];
+export function ReachList({ fc, openPerson, act = {} }) {
   const [band, setBand] = useState('mid');
-  if (!fc || !fc.newcomers.length) return null;
-  const by = Object.fromEntries(BANDS.map((b) => [b.key, fc.newcomers.filter((r) => b.test(r.chance))]));
+  const [who, setWho] = useState('all');
+  const [msg, setMsg] = useState('');
+  if (!fc || !fc.reach?.length) return null;
+  const pool = fc.reach.filter(WHO.find((w) => w.key === who).test);
+  const by = Object.fromEntries(BANDS.map((b) => [b.key, pool.filter((r) => b.test(r.chance))]));
   const cur = BANDS.find((b) => b.key === band);
-  const list = band === 'high' ? [...by.high].sort((a, b) => a.chance - b.chance) : band === 'low' ? [...by.low].sort((a, b) => b.chance - a.chance) : by.mid;
+  const list = by[band];
+  async function copy() {
+    const text = list.map((r, i) => `${i + 1}. ${r.p.name}${r.p.phone ? ` – ${r.p.phone}` : ''}`).join('\n');
+    setMsg((await copyText(text)) ? `Copied ${list.length} name${list.length === 1 ? '' : 's'} and phones` : 'Copy was blocked');
+    setTimeout(() => setMsg(''), 2600);
+  }
   return (
     <section className="card">
       <div className="card-head"><div>
-        <div className="card-title">New comers before {etLabel(fc.next)}</div>
-        <div className="card-sub">Each new comer seen in the last 3 months, with their own chance of coming next Sunday – whether they came last Sunday or not. Reach them before Sunday, not after they miss.</div>
+        <div className="card-title">Who to reach before {etLabel(fc.next)}</div>
+        <div className="card-sub">Everyone who missed last Sunday, and every new comer seen in the last 3 months (even if they came last Sunday) – each with their own chance of coming this Sunday.</div>
       </div></div>
-      <div className="chips" style={{ flexWrap: 'wrap', marginBottom: 6 }}>
-        {BANDS.map((b) => <button key={b.key} className={`chipbtn ${band === b.key ? 'on' : ''}`} aria-pressed={band === b.key} onClick={() => setBand(b.key)}>{b.label} <span className="muted">{by[b.key].length}</span></button>)}
+      <div className="chips" style={{ flexWrap: 'wrap', marginBottom: 6 }} role="tablist" aria-label="By chance of coming">
+        {BANDS.map((b) => <button key={b.key} role="tab" aria-selected={band === b.key} className={`chipbtn ${band === b.key ? 'on' : ''}`} onClick={() => setBand(b.key)}>{b.label} <span className="muted">{by[b.key].length}</span></button>)}
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
+        <div className="seg">{WHO.map((w) => <button key={w.key} className={who === w.key ? 'on' : ''} onClick={() => setWho(w.key)}>{w.label}</button>)}</div>
+        <button className="btn ghost small" disabled={!list.length} onClick={copy}><Icon.copy width="16" height="16" /> Copy names &amp; phones</button>
+        {msg && <span className="tdl-msg small">{msg}</span>}
       </div>
       <p className="small muted" style={{ margin: '0 0 6px' }}>{cur.label}: {cur.note}.</p>
-      {list.length === 0 ? <p className="muted small">Nobody here this week.</p> : list.map((r) => {
-        return (
-          <div className="list-row" key={r.p.id}>
-            <Initials name={r.p.name} category="New Comer" />
-            <button className="pinfo" onClick={() => openPerson?.(r.p.id)}>
-              <span className="pname">{r.p.name}</span>
-              <span className="pmeta">
-                <span className={`tag ${r.chance >= 0.7 ? 'ok' : r.chance < 0.3 ? 'bad' : ''}`}>{pc(r.chance)} chance</span>
-                <span>{r.a === 0 ? 'came last Sunday' : `missed ${r.a} in a row`}</span>
-                <span>came {r.visits} time{r.visits === 1 ? '' : 's'}</span>
-                <MiniDots statuses={r.dots} />
-              </span>
-              <span className="pmeta inviter">{r.p.invited_by ? <>Invited by <b>{r.p.invited_by}</b></> : 'Inviter not recorded'}{r.p.phone ? ` · ${r.p.phone}` : ''}</span>
-            </button>
-            <CallButton p={r.p} sunday={act.latest} row={act.idx?.byPerson[r.p.id]?.[act.latest]} saveMark={act.saveMark} canMark={act.canMark} />
-          </div>
-        );
-      })}
+      {list.length === 0 ? <p className="muted small">Nobody here this week.</p> : list.map((r) => (
+        <div className="list-row" key={r.p.id}>
+          <Initials name={r.p.name} category={r.g} />
+          <button className="pinfo" onClick={() => openPerson?.(r.p.id)}>
+            <span className="pname">{r.p.name}</span>
+            <span className="pmeta">
+              <span className={`tag ${r.chance >= 0.7 ? 'ok' : r.chance < 0.15 ? 'bad' : ''}`}>{pc(r.chance)} chance</span>
+              <span>{SHORT[r.p.category] || r.p.category}</span>
+              <span>{r.a === 0 ? 'came last Sunday' : `missed ${r.a} in a row`}</span>
+              {r.g === 'New Comer' && <span>came {r.visits} time{r.visits === 1 ? '' : 's'}</span>}
+              <MiniDots statuses={r.dots} />
+            </span>
+            <span className="pmeta inviter">{r.p.invited_by ? <>Invited by <b>{r.p.invited_by}</b></> : r.g === 'New Comer' ? 'Inviter not recorded' : ''}{r.p.phone ? `${r.p.invited_by || r.g === 'New Comer' ? ' · ' : ''}${r.p.phone}` : ''}</span>
+          </button>
+          <CallButton p={r.p} sunday={act.latest} row={act.idx?.byPerson[r.p.id]?.[act.latest]} saveMark={act.saveMark} canMark={act.canMark} />
+        </div>
+      ))}
     </section>
   );
 }
@@ -151,69 +171,6 @@ async function copyText(text) {
   } catch { return false; }
 }
 
-/* who to call first: the people who are away, the likeliest to come back at the top */
-function CallList({ fc, openPerson, act = {} }) {
-  const list = fc.away;
-  const [n, setN] = useState(10);
-  const [sel, setSel] = useState(() => new Set());
-  const [msg, setMsg] = useState('');
-  const key = list.map((r) => r.p.id).join();
-  useEffect(() => { setSel(new Set()); }, [key]);
-  const top = (k) => setSel(new Set(list.slice(0, Math.max(0, k)).map((r) => r.p.id)));
-  const toggle = (id) => setSel((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
-  const chosen = list.filter((r) => sel.has(r.p.id));
-  async function copy() {
-    const text = chosen.map((r) => `${list.indexOf(r) + 1}. ${r.p.name}${r.p.phone ? ` – ${r.p.phone}` : ''}`).join('\n');
-    setMsg((await copyText(text)) ? `Copied ${chosen.length} name${chosen.length === 1 ? '' : 's'}` : 'Copy was blocked – use Download');
-    setTimeout(() => setMsg(''), 2600);
-  }
-  if (!list.length) return <p className="small muted">Nobody is away right now.</p>;
-  return (
-    <div data-dl-scope="" data-dl-title={`People to call – before ${etLabel(fc.next, true)}`}>
-      <div className="fc-callbar">
-        <label className="fc-top">Select the top
-          <input type="number" inputMode="numeric" min="1" max={list.length} value={n} onChange={(e) => setN(Math.max(1, Math.min(list.length, Number(e.target.value) || 1)))} aria-label="How many to select" />
-        </label>
-        <button className="btn ghost small" onClick={() => top(n)}>Select</button>
-        {[5, 10, 20].filter((k) => k < list.length).map((k) => <button key={k} className="chipbtn" onClick={() => { setN(k); top(k); }}>Top {k}</button>)}
-        <button className="chipbtn" onClick={() => { setN(list.length); top(list.length); }}>All {list.length}</button>
-        {chosen.length > 0 && <button className="link small" onClick={() => setSel(new Set())}>Clear</button>}
-        <span className="fc-callbar-r">
-          <button className="btn lime small" disabled={!chosen.length} onClick={copy}><Icon.copy width="16" height="16" /> Copy {chosen.length || ''} selected</button>
-          <span className="tdl-bar" data-dl-own=""><DlButton /></span>
-        </span>
-      </div>
-      {msg && <p className="tdl-msg small" role="status" style={{ margin: '0 0 6px' }}>{msg}</p>}
-      <div className="fc-scroll">
-        <table className="gtable left fc-calls">
-          <thead><tr>
-            <th data-dl-skip="" className="fc-chk"><span className="sr-only">Select</span></th>
-            <th>#</th><th>Name</th><th>Group</th><th>Phone</th><th className="num">Away for</th><th className="num">Came in last 12</th><th className="num" data-dl="Chance of coming (%)">Chance</th><th data-dl="Call">Call</th>
-          </tr></thead>
-          <tbody>
-            {list.map((r, i) => {
-              const tel = telLink(r.p.phone);
-              return (
-                <tr key={r.p.id} className={sel.has(r.p.id) ? 'fc-sel' : ''}>
-                  <td className="fc-chk"><input type="checkbox" checked={sel.has(r.p.id)} onChange={() => toggle(r.p.id)} aria-label={`Select ${r.p.name}`} /></td>
-                  <td>{i + 1}</td>
-                  <td data-dl={r.p.name}><button className="link" onClick={() => openPerson && openPerson(r.p.id)}>{r.p.name}</button></td>
-                  <td>{SHORT[r.p.category] || r.p.category}</td>
-                  <td data-dl={r.p.phone || ''}>{tel ? <a href={tel}>{r.p.phone}</a> : <span className="faint">{r.p.phone || '–'}</span>}</td>
-                  <td className="num" data-dl={r.a}>{r.a} Sunday{r.a > 1 ? 's' : ''}</td>
-                  <td className="num" data-dl={`${r.cameOf[0]} of ${r.cameOf[1]}`}>{r.cameOf[0]} of {r.cameOf[1]}</td>
-                  <td className="num" data-dl={Math.round(r.chance * 100)}><b>{pc(r.chance)}</b></td>
-                  <td data-dl={(() => { const m = act.idx?.byPerson[r.p.id]?.[act.latest]; return m?.call_result === 'no_answer' ? 'no answer' : m?.called ? 'called' : ''; })()}><CallButton p={r.p} sunday={act.latest} row={act.idx?.byPerson[r.p.id]?.[act.latest]} saveMark={act.saveMark} canMark={act.canMark} /></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
 /* the forecast on the Attendance page: one line when closed, everything when open */
 export function ForecastPanel({ fc, openPerson, page = false, act = {} }) {
   const [open0, setOpen] = useState(false);
@@ -272,7 +229,7 @@ export function ForecastPanel({ fc, openPerson, page = false, act = {} }) {
 
           <div className="fc-call">
             <div>Came last Sunday: <b>{fc.came.length}</b> people – each has their own chance of coming again; about <b>{r0(fc.cameExpected)}</b> expected.</div>
-            <div><b>{fc.away.length} people missed last Sunday.</b> Going by how often people like them come back, about {r0(fc.awayExpected)} of them will come this Sunday on their own – that {r0(fc.awayExpected)} is already inside the forecast of {r0(fc.point)}. Every extra one you bring back with a call is above the forecast. The list below starts with those most likely to come.</div>
+            <div><b>{fc.away.length} people missed last Sunday.</b> Going by how often people like them come back, about {r0(fc.awayExpected)} of them will come this Sunday on their own – that {r0(fc.awayExpected)} is already inside the forecast of {r0(fc.point)}. Every extra one you bring back with a call is above the forecast. They are in “Who to reach before Sunday” above, grouped by their chance.</div>
             {fc.call.known ? (
               <div>
                 <b>What calls did here:</b> people called after missing a Sunday came back {fc.call.odds >= 1.1 ? `${fc.call.odds.toFixed(1)} times as likely (in odds)` : fc.call.odds <= 0.9 ? 'less often' : 'about as often'} as similar people not called ({fc.call.n} calls ticked so far){fc.call.odds < 1.1 ? ' – calls often go to the hardest cases, so this can hide their effect; keep ticking them' : ''}.
@@ -280,7 +237,6 @@ export function ForecastPanel({ fc, openPerson, page = false, act = {} }) {
               </div>
             ) : <div className="muted">When you call someone, record it (phone button → “Yes, we talked”, or the tick on Calls). Once about 15 calls are recorded, the forecast can see how many more people come back after a call here, and include it.</div>}
           </div>
-          <CallList fc={fc} openPerson={openPerson} act={act} />
 
           <details className="fc-how">
             <summary>How it’s worked out, and how well it did</summary>
@@ -323,7 +279,7 @@ export default function ForecastPage({ idx, D, latest, today, progBy, openPerson
   if (!fc) return <section className="card"><p className="muted">Working out the forecast… It needs at least 8 Sundays of attendance.</p></section>;
   return (
     <>
-      <NewcomerOutlook fc={fc} openPerson={openPerson} act={act} />
+      <ReachList fc={fc} openPerson={openPerson} act={act} />
       <ForecastPanel fc={fc} openPerson={openPerson} page act={act} />
       {fc.knownAway?.length > 0 && (
         <section className="card">

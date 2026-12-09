@@ -405,6 +405,10 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
   const newcomers = v.proj.rows.filter((r) => r.g === 'New Comer' && r.lastCame && r.lastCame >= since)
     .map((r) => ({ p: r.p, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, visits: r.visits, dots: r.dots, cameOf: r.cameOf }))
     .sort((a, b) => a.chance - b.chance);
+  // one list to work from: everyone who missed last Sunday, and every new comer seen in the last 3 months
+  const reach = v.proj.rows.filter((r) => r.a >= 1 || (r.g === 'New Comer' && r.lastCame && r.lastCame >= since))
+    .map((r) => ({ p: r.p, g: r.g, a: r.a, chance: r.ch[first.step], lastCame: r.lastCame, visits: r.visits, dots: r.dots, cameOf: r.cameOf }))
+    .sort((a, b) => b.chance - a.chance);
 
   // what calls did here before: learned from people called after missing a Sunday (needs enough calls ticked)
   const M = v.model.M; const cb = M.beta[M.groups.length + 5];
@@ -421,7 +425,7 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
 
   return {
     call, knownAway,
-    came, cameExpected: came.reduce((n, r) => n + r.chance, 0), newcomers,
+    came, cameExpected: came.reduce((n, r) => n + r.chance, 0), newcomers, reach,
     next: head.t, point: head.point, low: head.low, high: head.high, wideLow: head.wideLow, wideHigh: head.wideHigh,
     weeks, last: presentOn(idx, latest), history: idx.held.filter((s) => s <= latest).slice(-8).map((t) => ({ t, n: presentOn(idx, t) })),
     f: { effect: head.kind, season: head.season, byGroup, firstTimers: v.proj.arrivals[first.step] * scale },
