@@ -257,6 +257,9 @@ function Other({ cfg, save }) {
         <div className="form">{num('calendar', cfg.calendar, 'overlap', 'Overlap warning from (plans or events on one day)')}</div></section>
       <section className="card"><div className="card-head"><div><div className="card-title">Finance categories</div><div className="card-sub">One per line. Used in every center’s money in / out table; Amharic is fine.</div></div></div>
         <div className="form"><div className="row2">{list('inCats', 'Money in')}{list('outCats', 'Money out')}</div></div></section>
+      <section className="card"><div className="card-head"><div><div className="card-title">New comers</div><div className="card-sub">When a new comer counts as promising and as ready for membership – used by the Calls page, the dashboards, Leadership and the reports. Percent = Sundays they came ÷ Sundays held since their first visit.</div></div></div>
+        <div className="form"><div className="row2">{num('newcomers', cfg.newcomers, 'promisingRate', 'Promising from (%)')}{num('newcomers', cfg.newcomers, 'minSundays', 'Sundays since first visit before judging')}</div>
+          <div className="row2">{num('newcomers', cfg.newcomers, 'readyRate', 'Ready for membership from (%)')}{num('newcomers', cfg.newcomers, 'readyMonths', 'Months since first visit before ready')}</div></div></section>
       <section className="card"><div className="card-head"><div><div className="card-title">Long lists</div><div className="card-sub">How many rows a long list shows before “Show more”, and how many names a top / lowest ranking shows.</div></div></div>
         <div className="form"><div className="row2">{num('lists', cfg.lists, 'pageSize', 'Rows before “Show more”')}{num('lists', cfg.lists, 'top', 'Names in a top / lowest list')}</div></div></section>
     </>

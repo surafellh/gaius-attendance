@@ -32,7 +32,7 @@ export default function GroupSheet({ p, to: initial, idx, latest, history = [], 
       <div className="form">
         {isNc && (
           <div className="nc-switch" style={{ margin: 0 }}>
-            <div><b>New comer status</b><span className="small muted">From {etLabel(latest)} on; then 4 absences in a row → inactive, 3 Sundays in a row → active.</span></div>
+            <div><b>New comer status</b><span className="small muted">From {etLabel(latest)} on; then 4 absences in a row → inactive, 3 of the last 4 Sundays → active.</span></div>
             <div className="seg" role="group" aria-label="New comer status">
               <button type="button" className={ncNow ? 'on' : ''} aria-pressed={ncNow} disabled={busy} onClick={() => switchActive(true)}>Active</button>
               <button type="button" className={!ncNow ? 'on' : ''} aria-pressed={!ncNow} disabled={busy} onClick={() => switchActive(false)}>Inactive</button>

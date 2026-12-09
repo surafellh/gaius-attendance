@@ -69,7 +69,7 @@ export default function PersonSheet({ person: p, onClose, idx, latest, today, D,
         <div className="nc-switch">
           <div>
             <b>New comer status</b>
-            <span className="small muted">From {etLabel(latest)} on. After that the usual rule carries on: 4 absences in a row → inactive, 3 Sundays in a row → active.</span>
+            <span className="small muted">From {etLabel(latest)} on. After that the usual rule carries on: 4 absences in a row → inactive, 3 of the last 4 Sundays → active.</span>
           </div>
           <div className="seg" role="group" aria-label="New comer status">
             <button className={ncNow ? 'on' : ''} aria-pressed={ncNow} disabled={switching} onClick={() => switchActive(true)}>Active</button>

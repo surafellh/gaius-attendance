@@ -1,7 +1,7 @@
 import { useMemo, useState, cloneElement, Fragment } from 'react';
 import { DEFAULT_CONFIG } from '../lib/config';
 import { etLabel, fmtGreg, toEthiopian, ET_MONTHS, ET_MONTHS_AM, semesterOf, semNo, semYear, monthOf, monthRange, monthLabel, addMonths, semesterStart, semesterEnd, semName } from '../lib/ethiopian';
-import { pct, readiness, READY_RATE, FOLLOWED, dropCount } from '../lib/stats';
+import { pct, readiness, RULES, FOLLOWED, dropCount } from '../lib/stats';
 import { WeekPicker, Meter, Delta, CAT_COLOR, Initials, Icon, PeriodPicker, periodOf } from './common';
 import { StackedBars, RateLines } from './Charts';
 import { meetingInfo, whenText } from './Meeting';
@@ -244,7 +244,7 @@ export default function Dashboard({ idx, summaries, latest, week, setWeek, calIn
         </section>)}
 
         {slot('newcomers', <section className="card">
-          <div className="card-head"><div><div className="card-title">New comers · {PN.label}</div><div className="card-sub">Ready = 6 months since the first visit and at least {Math.round(READY_RATE * 100)}% since then. Leaders still decide.</div></div>{cardPeriod('nc')}</div>
+          <div className="card-head"><div><div className="card-title">New comers · {PN.label}</div><div className="card-sub">Ready = {RULES.readyMonths} months since the first visit and at least {Math.round(RULES.readyRate * 100)}% since then. Leaders still decide.</div></div>{cardPeriod('nc')}</div>
           <div className="funnel">
             {[['First-time visitors', pipeline.first], ['Came back again', pipeline.cameBack], ['Active new comers now', pipeline.activeNow], ['Ready for membership', pipeline.ready.length], ['Became members', pipeline.becameMembers]].map(([l, n], i, arr) => (
               <div className="funnel-row" key={l}>
@@ -401,15 +401,15 @@ function CardPeriod({ value, year, pageLabel, onChange }) {
 
 /* HQ: the new comers coming most faithfully since their first visit – the members of tomorrow */
 function Promising({ idx, rows, personBy, sel, style }) {
-  const list = rows.filter((r) => r.category === 'New Comer' && r.active && personBy[r.person_id]).map((r) => {
+  const list = rows.filter((r) => r.category === 'New Comer' && personBy[r.person_id]).map((r) => {
     const p = personBy[r.person_id];
     const x = readiness(p, idx.byPerson[p.id] || {}, idx.held, sel);
     return { p, x };
-  }).filter(({ x }) => x.weeksIn >= 4 && x.sinceRate != null).sort((a, b) => b.x.sinceRate - a.x.sinceRate || b.x.weeksIn - a.x.weeksIn).slice(0, 6);
+  }).filter(({ x }) => x.promising).sort((a, b) => b.x.sinceRate - a.x.sinceRate || b.x.weeksIn - a.x.weeksIn).slice(0, 6);
   return (
     <section className="card" style={style}>
-      <div className="card-head"><div><div className="card-title">Promising members</div><div className="card-sub">New comers coming most faithfully since their first visit (at least 4 Sundays).</div></div></div>
-      {list.length === 0 ? <p className="muted small">No new comers with 4 or more Sundays yet.</p> : (
+      <div className="card-head"><div><div className="card-title">Promising members</div><div className="card-sub">New comers (active or not) who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit, after at least {RULES.minSundays} Sundays, and are not missing 4+ in a row now.</div></div></div>
+      {list.length === 0 ? <p className="muted small">No new comers meet the promising rule yet.</p> : (
         <ol className="rank-list">
           {list.map(({ p, x }, i) => (
             <li key={p.id} className="rank-item">

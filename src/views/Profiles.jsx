@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { etLabel, semesterOf, semesterStart } from '../lib/ethiopian';
-import { ONE, pct, personFacts, stageOf, STAGE_LABEL } from '../lib/stats';
+import { RULES, ONE, pct, personFacts, stageOf, STAGE_LABEL } from '../lib/stats';
 import { Drawer, Initials, Icon, CAT_COLOR } from './common';
 import { ageOf } from '../lib/exports';
 
@@ -48,7 +48,7 @@ export default function Profiles({ D, idx, latest, perm, openPerson, reload, set
           ))}
         </div>
       </div>
-      {tab === 'promising' && <p className="small muted">New comers who came at least half the Sundays since their first visit and 4 Sundays in a row at least once – likely members in the next 6 months.</p>}
+      {tab === 'promising' && <p className="small muted">New comers, active or not, who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit (after at least {RULES.minSundays} Sundays) and are not missing 4+ in a row now. Ready for membership: {RULES.readyMonths} months and {Math.round(RULES.readyRate * 100)}%+.</p>}
       <div className="people-grid">
         {list.map((p) => {
           const n = filled(p);

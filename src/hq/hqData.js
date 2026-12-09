@@ -64,10 +64,10 @@ export function followedPeople(x) {
 /* the new comers coming most faithfully since their first visit (at least 4 Sundays) */
 export function promising(x, n = 5) {
   const rows = x.idx.bySunday[x.latest] || [];
-  return rows.filter((r) => r.category === 'New Comer' && r.active && x.personBy[r.person_id]).map((r) => {
+  return rows.filter((r) => r.category === 'New Comer' && x.personBy[r.person_id]).map((r) => {
     const p = x.personBy[r.person_id];
     return { p, c: x.c, r: readiness(p, x.idx.byPerson[p.id] || {}, x.idx.held, x.latest) };
-  }).filter((v) => v.r.weeksIn >= 4 && v.r.sinceRate != null).sort((a, b) => b.r.sinceRate - a.r.sinceRate || b.r.weeksIn - a.r.weeksIn).slice(0, n);
+  }).filter((v) => v.r.promising).sort((a, b) => b.r.sinceRate - a.r.sinceRate || b.r.weeksIn - a.r.weeksIn).slice(0, n);
 }
 
 // HQ follows leaders, members and informal members only – the same lists as the center's Calls page

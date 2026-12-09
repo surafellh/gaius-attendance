@@ -1,3 +1,4 @@
+import { setRules } from './stats';
 // Everything the admin can change on the Settings page, with the defaults the app ships with.
 // Saved in Supabase: role_caps (what each role can do – the database enforces mark / manage / approve / finance)
 // and app_settings (dashboard cards, People columns, downloads, role names) as JSON.
@@ -85,6 +86,7 @@ export const DEFAULT_OUT_CATS = ['Program', 'Department plan', 'Purchase', 'Tran
 
 /* settings as stored + defaults → what the app uses */
 export function buildConfig(capRows, settings = {}) {
+  setRules(settings?.newcomers || {});   // the new comer thresholds used by every list and report
   const caps = {};
   if (capRows) for (const { role, cap } of capRows) (caps[role] ||= new Set()).add(cap);
   else for (const [r, list] of Object.entries(DEFAULT_CAPS)) caps[r] = new Set(list);
@@ -106,6 +108,7 @@ export function buildConfig(capRows, settings = {}) {
     calendar: { overlap: 2, ...(settings.calendar || {}) },
     finance: { inCats: DEFAULT_IN_CATS, outCats: DEFAULT_OUT_CATS, ...(settings.finance || {}) },
     lists: { pageSize: 40, top: 10, ...(settings.lists || {}) },
+    newcomers: { promisingRate: 60, readyRate: 70, readyMonths: 6, minSundays: 4, ...(settings.newcomers || {}) },
     language: settings.language || null,
     translations: settings.translations || {},
   };

@@ -5,7 +5,7 @@ import { semesterOf, semesterStart } from './ethiopian';
 // • Headline = TOTAL PRESENT (everyone who came).
 // • Rate only where we have a fixed list: leaders + members ("core rate"). Informal members and new comers are counted, not rated.
 // • Follow-up lists (calls) cover leaders, members, active informal members and active new comers.
-// • New comers: active from their first visit; 4 absences in a row → inactive; 3 Sundays in a row → active again.
+// • New comers: active from their first visit; 4 absences in a row → inactive; 3 of their last 4 Sundays → active again.
 // • Promising new comer: ≥50% of Sundays since joining AND at least one 4-in-a-row streak.
 
 export const CATEGORIES = ['Leader', 'Senior Leader', 'Member', 'Active Informal Member', 'Inactive Informal Member', 'New Comer'];
@@ -45,7 +45,7 @@ export function indexAttendance(rows) {
 
 /* new comer state machine: is the person active on Sunday `s` (decided from Sundays before it)? */
 export function activeOn(personMarks = {}, held, s, set = null) {
-  let state = null, ab = 0, pr = 0;
+  let state = null, ab = 0, last4 = [];
   // a coordinator switched the person by hand on `set.date`: start from that state and count from there
   if (set?.date && set.date <= s) state = !!set.active;
   for (const d of held) {
@@ -54,8 +54,8 @@ export function activeOn(personMarks = {}, held, s, set = null) {
     const st = personMarks[d]?.status;
     if (!st) continue;
     if (state === null) { if (st === 'Present') state = true; continue; }
-    if (state) { ab = st === 'Absent' ? ab + 1 : 0; if (ab >= 4) { state = false; pr = 0; } }
-    else { pr = st === 'Present' ? pr + 1 : 0; if (pr >= 3) { state = true; ab = 0; } }
+    if (state) { ab = st === 'Absent' ? ab + 1 : 0; if (ab >= 4) { state = false; last4 = []; } }
+    else { last4.push(st === 'Present'); if (last4.length > 4) last4.shift(); if (last4.filter(Boolean).length >= 3) { state = true; ab = 0; } }
   }
   if (state === null) return !Object.keys(personMarks).some((d) => d < s); // brand-new = active; never came = not
   return state;
@@ -130,7 +130,9 @@ export function personFacts(p, marks = {}, held, s, semesterStart) {
     sinceRate: since.length ? sincePresent / since.length : null, sinceCount: since.length, visits: upto.filter((d) => marks[d]?.status === 'Present').length,
     lastSeen: [...upto].reverse().find((d) => marks[d]?.status === 'Present'),
     on: s, firstPresent, recentVisits, regular: twoInRow || recentVisits >= 3, everRegular, recentFrom: from,
-    promising: p.category === 'New Comer' && since.length >= 4 && sincePresent / since.length >= 0.5 && best >= 4,
+    // promising: by attendance alone, active or not – enough Sundays since the first visit, a good rate since then,
+    // and not gone right now (missing 4+ in a row puts them on the call list instead)
+    promising: p.category === 'New Comer' && since.length >= RULES.minSundays && sincePresent / since.length >= RULES.promisingRate && streak < 4,
   };
 }
 
@@ -169,28 +171,46 @@ const DAY = 86400000;
 const shift = (d, days) => new Date(Date.parse(d + 'T00:00:00Z') + days * DAY).toISOString().slice(0, 10);
 export const SIX_MONTHS = 182;
 
+/* the new comer thresholds – App admin › Calendar, finance & lists › New comers (config.newcomers, in %) */
+export const RULES = { promisingRate: 0.6, readyRate: 0.7, readyDays: SIX_MONTHS, readyMonths: 6, minSundays: 4 };
+export function setRules(nc = {}) {
+  const n = (v, d) => (Number(v) > 0 ? Number(v) : d);
+  RULES.promisingRate = n(nc.promisingRate, 60) / 100;
+  RULES.readyRate = n(nc.readyRate, 70) / 100;
+  RULES.readyMonths = n(nc.readyMonths, 6);
+  RULES.readyDays = Math.round(RULES.readyMonths * 30.4);
+  RULES.minSundays = n(nc.minSundays, 4);
+}
+
 /* Membership readiness for a new comer, as of Sunday s – two views:
    • since joining: Sundays they came ÷ Sundays held since their first visit (weekly follow-up; last semester doesn't matter)
    • review: Sundays they came ÷ every Sunday held in the review period from its first Sunday (a later joiner counts the
      weeks before joining as missed), so people who came at the very end can't outrank those who came all semester.
    Ready = 6 months since the first visit AND at least READY_RATE since joining. Leaders still decide. */
-export const READY_RATE = 0.7;
 export function readiness(p, marks = {}, held, s, periodStart) {
   const first = p.week_joined || held.find((d) => marks[d]?.status === 'Present');
   const sinceFirst = first ? held.filter((d) => d >= first && d <= s) : [];
   const sincePresent = sinceFirst.filter((d) => marks[d]?.status === 'Present').length;
   const period = periodStart ? held.filter((d) => d >= periodStart && d <= s) : [];
   const periodPresent = period.filter((d) => marks[d]?.status === 'Present').length;
-  const sixEnd = first ? shift(first, SIX_MONTHS) : null;
+  const sixEnd = first ? shift(first, RULES.readyDays) : null;
   const sixDone = !!first && sixEnd <= s;
   const sinceRate = sinceFirst.length ? sincePresent / sinceFirst.length : null;
   return {
     first, weeksIn: sinceFirst.length, sincePresent, sinceRate, sixEnd, sixDone,
     periodPresent, periodHeld: period.length, periodRate: period.length ? periodPresent / period.length : null,
-    ready: sixDone && sinceRate != null && sinceRate >= READY_RATE,
+    ready: sixDone && sinceRate != null && sinceRate >= RULES.readyRate,
+    // same rule as the Calls page: enough Sundays, a good rate, not missing 4+ in a row now
+    promising: (p.category === 'New Comer') && sinceFirst.length >= RULES.minSundays && sinceRate != null && sinceRate >= RULES.promisingRate && awayNow(marks, held, s) < 4,
     // kept for older callers
     score: sinceRate, present: sincePresent, possible: sinceFirst.length,
   };
+}
+
+function awayNow(marks, held, s) {
+  let n = 0;
+  for (let i = held.length - 1; i >= 0; i--) { if (held[i] > s) continue; if (marks[held[i]]?.status === 'Absent') n++; else break; }
+  return n;
 }
 
 /* Leadership path: Member → candidate (still a member) → potential leader (joins the leadership team, group = Leader) → leader.
