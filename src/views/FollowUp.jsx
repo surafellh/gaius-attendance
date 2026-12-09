@@ -1,3 +1,4 @@
+import { ForecastStrip, useForecast } from './Forecast';
 import { useMemo, useState } from 'react';
 import { etLabel, semesterOf, semesterStart } from '../lib/ethiopian';
 import { SHORT, pct, personFacts, counts, groupOfRow, FOLLOWED, CALL_LISTS, RECENT_DAYS } from '../lib/stats';
@@ -14,7 +15,8 @@ const RULE = {
 };
 const GROUPS = ['Leader', 'Member', 'Active Informal Member', 'Active New Comer', 'Inactive New Comer'];
 
-export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, calInfo, D, personBy, saveMark, openPerson, perm }) {
+export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, calInfo, D, personBy, saveMark, openPerson, perm, progBy, today, go }) {
+  const fc = useForecast({ idx, D, latest, today, progBy });
   const leaderName = (a) => (a.leader_id && personBy[a.leader_id]?.name) || a.leader_name || '—';
   const sel = week || latest;
   const [list, setList] = useState(set === 'other' ? 'four' : 'dropped');
@@ -73,6 +75,7 @@ export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, ca
     <div className="page">
       <WeekPicker value={week} latest={latest} onChange={setWeek} held={idx.held} info={calInfo} allowLatest />
 
+      {set !== 'other' && (!week || week === latest) && <ForecastStrip fc={fc} go={perm.finance && go ? () => go('finance') : null} />}
       <div className="fu-cards" role="tablist" aria-label="Follow-up lists">
         {CARDS.map((l) => (
           <button key={l.key} role="tab" aria-selected={active.key === l.key} className={`fu-card ${active.key === l.key ? 'on' : ''}`} style={{ '--accent': l.accent }} onClick={() => setList(l.key)}>

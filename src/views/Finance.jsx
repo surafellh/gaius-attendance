@@ -6,7 +6,8 @@ import { deptName, deptColor, semesterItems, itemWhen, birr, curLabel } from '..
 import { toExcel, toPdf } from '../lib/exports';
 import { Icon, PeriodPicker, periodOf } from './common';
 import { Toolbar } from './Shell';
-import { expectedSunday, ncActiveNow, pct, RECENT_DAYS } from '../lib/stats';
+import { ncActiveNow } from '../lib/stats';
+import ForecastCard, { useForecast } from './Forecast';
 import Grid from './Grid';
 import { recordUpdate, recordInsert, recordDelete } from '../lib/undo';
 
@@ -35,7 +36,7 @@ export default function Finance(props) {
   );
 }
 
-function CenterInfo({ D, perm, reload, setError, idx, latest, summaries }) {
+function CenterInfo({ D, perm, reload, setError, idx, latest, summaries, progBy }) {
   const c = D.center || {};
   const [f, setF] = useState({ address: c.address || '', phone: c.phone || '', meeting_place: c.meeting_place || '', sunday_time: c.sunday_time || '', started_on: c.started_on || '', info: c.info || '' });
   const [saved, setSaved] = useState(false);
@@ -44,7 +45,7 @@ function CenterInfo({ D, perm, reload, setError, idx, latest, summaries }) {
   const members = D.people.filter((p) => p.category === 'Member' && !p.archived).length;
   // active now = by the attendance rule (4 absences in a row → inactive), or the hand switch
   const ncs = D.people.filter((p) => p.category === 'New Comer' && !p.archived && ncActiveNow(p, idx, latest)).length;
-  const exp = useMemo(() => expectedSunday(D.people, idx, latest), [D.people, idx, latest]);
+  const fc = useForecast({ idx, D, latest, today: todayIso(), progBy });
   const sem = semesterOf(latest);
   const semHeld = idx.held.filter((s) => s >= semesterStart(sem) && s <= latest);
   const avg = semHeld.length ? semHeld.reduce((n, s) => n + summaries[s].present, 0) / semHeld.length : null;
@@ -81,21 +82,7 @@ function CenterInfo({ D, perm, reload, setError, idx, latest, summaries }) {
           <div><b>{avg != null ? avg.toFixed(1) : '–'}</b><span>average present</span></div><div><b>{D.departments.length}</b><span>departments</span></div><div><b>{D.assets.length}</b><span>assets recorded</span></div>
         </div>
       </section>
-      <section className="card exp-card">
-        <div className="card-head"><div><div className="card-title">Expected each Sunday</div><div className="card-sub">From the last {Math.round(RECENT_DAYS / 30)} months ({exp.weeks} Sundays{exp.from ? ` since ${etLabel(exp.from)}` : ''}): the people in each group now × how often that group came.</div></div></div>
-        {exp.weeks === 0 ? <p className="muted small">No Sundays recorded in the last 3 months yet.</p> : (<>
-          <div className="exp-big"><b>{Math.round(exp.expected)}</b><span>expected on a normal Sunday · usually {exp.low}–{exp.high} · last Sunday {exp.last}</span></div>
-          <div style={{ overflowX: 'auto' }}><table className="gtable exp-table">
-            <thead><tr><th>Group</th><th className="num">Now</th><th className="num">Came</th><th className="num">Expected</th><th className="num">Last Sunday</th></tr></thead>
-            <tbody>
-              {exp.groups.map((g) => <tr key={g.key}><td>{{ Leader: 'Leaders', Member: 'Members', 'Active Informal Member': 'Active informal members' }[g.key]}</td><td className="num">{g.now}</td><td className="num">{pct(g.rate)}</td><td className="num"><b>{g.expected == null ? '–' : Math.round(g.expected)}</b></td><td className="num">{g.last}</td></tr>)}
-              <tr><td>New comers<div className="tiny muted">{exp.nc.now} active × {pct(exp.nc.rate)} + {exp.nc.firstTimers.toFixed(1)} first-timers + {exp.nc.inactiveComing.toFixed(1)} inactive who still come</div></td><td className="num">{exp.nc.now}</td><td className="num">{pct(exp.nc.rate)}</td><td className="num"><b>{Math.round(exp.nc.expected)}</b></td><td className="num">{exp.nc.last}</td></tr>
-              <tr className="total"><td>Total</td><td /><td /><td className="num"><b>{Math.round(exp.expected)}</b></td><td className="num">{exp.last}</td></tr>
-            </tbody>
-          </table></div>
-          <p className="tiny muted" style={{ margin: '8px 0 0' }}>Came = Sundays present ÷ Sundays on the list, per group, over those weeks. New comers: active new comers now × how often active new comers came (first visits not counted), plus the usual first-time visitors and inactive new comers who turn up each Sunday.</p>
-        </>)}
-      </section>
+      <ForecastCard fc={fc} />
       </div>
     </div>
   );
