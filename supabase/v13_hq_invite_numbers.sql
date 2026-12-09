@@ -1,5 +1,5 @@
--- Gaius release 10: invite HQ people by email, person numbers from the database, and switching a new comer
--- active / inactive by hand. Run once after v12_temp_login.sql. Safe to run more than once.
+-- Gaius release 10: invite HQ people by email, person numbers from the database, switching a new comer
+-- active / inactive by hand, known absences (away until) and call results. Run once after v12_temp_login.sql. Safe to run more than once.
 
 -- ── 1. person numbers (S.N): the database gives the next free one ───────────────────────────────
 -- The number is unique across ALL centers, but a center only sees its own people, so the app could pick a
@@ -11,6 +11,14 @@ grant usage, select on sequence public.people_sn_seq to authenticated;
 
 -- ── 2. a new comer switched active / inactive by hand: the Sunday it applies from ─────────────────
 alter table public.people add column if not exists nc_set_on date;
+
+-- ── 2b. known absences, and what happened when someone was called ───────────────────────────────
+-- "Away until" on a person (travel, exams, illness…): the forecast leaves them out until that date.
+alter table public.people add column if not exists away_until date;
+alter table public.people add column if not exists away_note text;
+-- a call from the app: answered (also ticks "called") or no answer, and when
+alter table public.attendance add column if not exists call_result text check (call_result in ('answered','no_answer'));
+alter table public.attendance add column if not exists call_at timestamptz;
 
 -- ── 3. invitations: the admin invites someone by email with their HQ role ──────────────────────
 create table if not exists public.invites (

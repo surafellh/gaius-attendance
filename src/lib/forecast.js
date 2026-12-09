@@ -20,7 +20,7 @@
    The range is how far off the blend was, at each distance ahead, when forecasting past Sundays from
    the data before them (rolling tests). The tests are also shown against simple guesses (same as last
    Sunday, average of the last 4) so it is clear the method earns its place. */
-import { addDays, toEthiopian } from './ethiopian';
+import { addDays, toEthiopian, celebrationOn } from './ethiopian';
 
 const DAY_MS = 86400000;
 const TRAIN_DAYS = 182;     // learn from the last 6 months
@@ -140,6 +140,7 @@ function buildModel(idx, people, asOf, live) {
     const h = historyBefore(idx, p.id, t);
     const firstIdx = h.findIndex((x) => x.came);
     if (firstIdx < 0) continue;                                           // never came: nothing to go on
+    if (live && p.away_until && p.away_until >= t) continue;              // known to be away (travel, exams…)
     const cat = (live && p.category) || h[h.length - 1].cat || p.category;
     const g = GROUP_OF(cat);
     const cum = [0]; for (const x of h) cum.push(cum[cum.length - 1] + (x.came ? 1 : 0));
@@ -245,6 +246,22 @@ function seasonFactor(byM, target, recent) {
   return clamp(st / mean(recent.map((d) => index(d) ?? 1)), 0.85, 1.15);
 }
 
+/* the celebration Sundays (New Year, Genna, Fasika – the Sunday before each): how the past ones drew compared with
+   the 4 Sundays before them, pulled towards "no change" while there are few of them */
+function holidayEffect(idx, asOf, target) {
+  const c = celebrationOn(target);
+  if (!c) return null;
+  const past = idx.held.filter((s) => s <= asOf && celebrationOn(s));
+  const ratios = past.map((s) => {
+    const before = idx.held.filter((d) => d < s).slice(-4);
+    const avg = mean(before.map((d) => presentOn(idx, d)));
+    return before.length >= 2 && avg > 0 ? presentOn(idx, s) / avg : null;
+  }).filter((r) => r != null);
+  const n = ratios.length;
+  const factor = n ? clamp(1 + (mean(ratios) - 1) * n / (n + 2), 0.8, 1.5) : 1;
+  return { name: c.name, holiday: c.holiday, factor, n };
+}
+
 /* how Sundays of this program kind drew compared with an average one (needs 3+ of that kind in 6 months) */
 function kindEffect(idx, progBy, asOf, kind) {
   if (!kind) return null;
@@ -289,7 +306,7 @@ function rollingTests(idx, people, progBy) {
     for (let h = 1; h <= H; h++) {
       const target = idx.held[o + h];
       const kind = kindEffect(idx, progBy, asOf, progBy[target]?.kind);
-      const adj = (kind?.factor || 1) * seasonFactor(v.season, target, v.recent);
+      const adj = (kind?.factor || 1) * seasonFactor(v.season, target, v.recent) * (holidayEffect(idx, asOf, target)?.factor || 1);
       recs.push({
         o, h, target, ti: o + h, actual: y[o + h], adj,
         bu: v.proj.total[h], td: v.td[h], last: y[o], avg4: mean(y.slice(Math.max(0, o - 3), o + 1)),
@@ -341,7 +358,8 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
     if (x.none) return { t: x.t, none: true, program: progBy[x.t]?.kind };
     const kind = kindEffect(idx, progBy, latest, progBy[x.t]?.kind);
     const season = seasonFactor(v.season, x.t, v.recent);
-    const adj = (kind?.factor || 1) * season;
+    const hol = holidayEffect(idx, latest, x.t);
+    const adj = (kind?.factor || 1) * season * (hol?.factor || 1);
     const w = wAt(x.step);
     const bu = v.proj.total[x.step]; const td = v.td[x.step];
     const point = Math.max(0, (w * bu + (1 - w) * td) * adj * (1 + lean[x.step]));
@@ -352,7 +370,7 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
     return {
       t: x.t, step: x.step, point, low: Math.max(0, Math.round(point - half)), high: Math.round(point + half),
       wideLow: Math.max(0, Math.round(point - wide)), wideHigh: Math.round(point + wide),
-      program: progBy[x.t]?.kind || null, kind, season, bu, td, w,
+      program: progBy[x.t]?.kind || null, kind, season, hol, bu, td, w,
     };
   });
   const head = weeks.find((x) => !x.none);
@@ -399,8 +417,10 @@ export function forecastNext(idx, people, latest, today, { progBy = {} } = {}) {
     notCalled: notCalled.length,
   };
 
+  const knownAway = people.filter((p) => !p.archived && p.away_until && p.away_until >= head.t).map((p) => ({ p, until: p.away_until, note: p.away_note || '' }));
+
   return {
-    call,
+    call, knownAway,
     came, cameExpected: came.reduce((n, r) => n + r.chance, 0), newcomers,
     next: head.t, point: head.point, low: head.low, high: head.high, wideLow: head.wideLow, wideHigh: head.wideHigh,
     weeks, last: presentOn(idx, latest), history: idx.held.filter((s) => s <= latest).slice(-8).map((t) => ({ t, n: presentOn(idx, t) })),

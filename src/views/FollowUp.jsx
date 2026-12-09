@@ -1,3 +1,4 @@
+import { CallButton } from './Forecast';
 import { useMemo, useState } from 'react';
 import { etLabel, semesterOf, semesterStart } from '../lib/ethiopian';
 import { SHORT, pct, personFacts, counts, groupOfRow, FOLLOWED, CALL_LISTS, RECENT_DAYS } from '../lib/stats';
@@ -131,7 +132,6 @@ export default function FollowUp({ set = 'calls', idx, latest, week, setWeek, ca
 }
 
 function Row({ x, sel, saveMark, openPerson, canMark }) {
-  const tel = telLink(x.p.phone);
   const g = groupOfRow(x.r);
   return (
     <div className="list-row">
@@ -143,6 +143,7 @@ function Row({ x, sel, saveMark, openPerson, canMark }) {
           {x.p.responsible && x.r.category !== 'New Comer' && <span>with {x.p.responsible}</span>}
           {x.f.consistent && x.f.thisWeek === 'Absent' && <span className="tag bad" title="Had come 4 or more Sundays in a row">was consistent · 4+ in a row</span>}
           {x.f.streak >= 2 && <span className="tag">{x.f.streak} weeks</span>}
+          {x.p.away_until && x.p.away_until >= sel && <span className="tag sun" title={x.p.away_note || ''}>away until {etLabel(x.p.away_until)}</span>}
           {x.r.category === 'New Comer' && (x.f.visits === 1 ? <span className="tag">came once · {etLabel(x.f.lastSeen)}</span> : <span>{pct(x.f.sinceRate)} since first visit</span>)}
           <MiniDots statuses={x.dots} />
         </span>
@@ -154,7 +155,7 @@ function Row({ x, sel, saveMark, openPerson, canMark }) {
         <input type="checkbox" disabled={!canMark} checked={!!x.r.called} onChange={(e) => saveMark(x.p.id, sel, { called: e.target.checked })} />
         <span className="sr-only">Called {x.p.name}</span>
       </label>
-      {tel ? <a className="icon-btn call" href={tel} aria-label={`Call ${x.p.name}`}><Icon.phone /></a> : <span className="icon-btn" style={{ opacity: .3 }} title="No phone number"><Icon.phone /></span>}
+      <CallButton p={x.p} sunday={sel} row={x.r} saveMark={saveMark} canMark={canMark} />
     </div>
   );
 }

@@ -1447,3 +1447,7 @@ input[type=date][value=""]:focus::-webkit-datetime-edit { color: var(--text); }
 .fc-calls input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--lime-2); }
 .fc-scroll { overflow: auto; max-height: 440px; border: 1px solid var(--line-2); border-radius: 12px; }
 .fc-scroll thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+/* call from the app: ask how it went */
+.callbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.call-ask { position: absolute; right: 0; top: calc(100% + 6px); z-index: 45; display: grid; gap: 6px; min-width: 190px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 31, 23, .18); }
+.away-box input { min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: .85rem; background: var(--surface); }

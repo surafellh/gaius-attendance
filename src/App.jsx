@@ -233,7 +233,12 @@ function Main({ profile: realProfile }) {
       status: prev?.status ?? null, called: prev?.called ?? false, reason: prev?.reason ?? null, ...patch,
     };
     patchLocal([row]);
-    const { error } = await supabase.from('attendance').upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: 'person_id,sunday' });
+    let { error } = await supabase.from('attendance').upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: 'person_id,sunday' });
+    if (error && /call_result|call_at/.test(error.message || '')) {
+      // before v13_hq_invite_numbers.sql: keep the tick, drop the call result
+      const { call_result, call_at, ...plain } = row;   // eslint-disable-line no-unused-vars
+      ({ error } = await supabase.from('attendance').upsert({ ...plain, updated_at: new Date().toISOString() }, { onConflict: 'person_id,sunday' }));
+    }
     if (error) { setError(`Not saved: ${error.message}`); load(); return; }
     recordMarks([{ person_id: personId, sunday: s, row: prev || null }], [row], `${p.name}, ${etLabel(s)}`);
   }

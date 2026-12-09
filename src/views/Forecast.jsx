@@ -44,7 +44,7 @@ const BANDS = [
   { key: 'low', label: 'Not likely to come', note: 'they are drifting – a call from the person who invited them helps most', test: (c) => c < 0.3 },
   { key: 'high', label: 'Likely to come', note: 'a short welcome message keeps them coming', test: (c) => c >= 0.7 },
 ];
-export function NewcomerOutlook({ fc, openPerson }) {
+export function NewcomerOutlook({ fc, openPerson, act = {} }) {
   const [band, setBand] = useState('mid');
   if (!fc || !fc.newcomers.length) return null;
   const by = Object.fromEntries(BANDS.map((b) => [b.key, fc.newcomers.filter((r) => b.test(r.chance))]));
@@ -61,7 +61,6 @@ export function NewcomerOutlook({ fc, openPerson }) {
       </div>
       <p className="small muted" style={{ margin: '0 0 6px' }}>{cur.label}: {cur.note}.</p>
       {list.length === 0 ? <p className="muted small">Nobody here this week.</p> : list.map((r) => {
-        const tel = telLink(r.p.phone);
         return (
           <div className="list-row" key={r.p.id}>
             <Initials name={r.p.name} category="New Comer" />
@@ -75,11 +74,39 @@ export function NewcomerOutlook({ fc, openPerson }) {
               </span>
               <span className="pmeta inviter">{r.p.invited_by ? <>Invited by <b>{r.p.invited_by}</b></> : 'Inviter not recorded'}{r.p.phone ? ` · ${r.p.phone}` : ''}</span>
             </button>
-            {tel ? <a className="icon-btn call" href={tel} aria-label={`Call ${r.p.name}`}><Icon.phone /></a> : <span className="icon-btn" style={{ opacity: .3 }} title="No phone number"><Icon.phone /></span>}
+            <CallButton p={r.p} sunday={act.latest} row={act.idx?.byPerson[r.p.id]?.[act.latest]} saveMark={act.saveMark} canMark={act.canMark} />
           </div>
         );
       })}
     </section>
+  );
+}
+
+/* Call from the app: the phone opens, and when they come back the app asks how it went.
+   Answered → ticks "called"; no answer → noted, so the next person tries again. Nothing is ticked by the click alone. */
+export function CallButton({ p, sunday, row, saveMark, canMark = true }) {
+  const [ask, setAsk] = useState(false);
+  const tel = telLink(p.phone);
+  if (!tel) return <span className="icon-btn" style={{ opacity: .3 }} title="No phone number"><Icon.phone /></span>;
+  const done = (result) => {
+    setAsk(false);
+    if (!result || !saveMark || !canMark) return;
+    saveMark(p.id, sunday, { call_result: result, call_at: new Date().toISOString(), ...(result === 'answered' ? { called: true } : {}) });
+  };
+  const state = row?.call_result === 'no_answer' ? 'no answer' : row?.called ? 'called' : '';
+  return (
+    <span className="callbtn">
+      {state && <span className={`tag ${state === 'called' ? 'ok' : 'bad'}`}>{state}</span>}
+      <a className="icon-btn call" href={tel} aria-label={`Call ${p.name}`} onClick={() => setTimeout(() => setAsk(true), 600)}><Icon.phone /></a>
+      {ask && (
+        <span className="call-ask" role="dialog" aria-label={`How did the call to ${p.name} go?`}>
+          <span className="small">Did you reach {p.name.split(' ')[0]}?</span>
+          <button className="btn lime small" onClick={() => done('answered')}>Yes, we talked</button>
+          <button className="btn ghost small" onClick={() => done('no_answer')}>No answer</button>
+          <button className="link small" onClick={() => done(null)}>Didn’t call</button>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -125,7 +152,7 @@ async function copyText(text) {
 }
 
 /* who to call first: the people who are away, the likeliest to come back at the top */
-function CallList({ fc, openPerson }) {
+function CallList({ fc, openPerson, act = {} }) {
   const list = fc.away;
   const [n, setN] = useState(10);
   const [sel, setSel] = useState(() => new Set());
@@ -161,7 +188,7 @@ function CallList({ fc, openPerson }) {
         <table className="gtable left fc-calls">
           <thead><tr>
             <th data-dl-skip="" className="fc-chk"><span className="sr-only">Select</span></th>
-            <th>#</th><th>Name</th><th>Group</th><th>Phone</th><th className="num">Away for</th><th className="num">Came in last 12</th><th className="num" data-dl="Chance of coming (%)">Chance</th>
+            <th>#</th><th>Name</th><th>Group</th><th>Phone</th><th className="num">Away for</th><th className="num">Came in last 12</th><th className="num" data-dl="Chance of coming (%)">Chance</th><th data-dl="Call">Call</th>
           </tr></thead>
           <tbody>
             {list.map((r, i) => {
@@ -176,6 +203,7 @@ function CallList({ fc, openPerson }) {
                   <td className="num" data-dl={r.a}>{r.a} Sunday{r.a > 1 ? 's' : ''}</td>
                   <td className="num" data-dl={`${r.cameOf[0]} of ${r.cameOf[1]}`}>{r.cameOf[0]} of {r.cameOf[1]}</td>
                   <td className="num" data-dl={Math.round(r.chance * 100)}><b>{pc(r.chance)}</b></td>
+                  <td data-dl={(() => { const m = act.idx?.byPerson[r.p.id]?.[act.latest]; return m?.call_result === 'no_answer' ? 'no answer' : m?.called ? 'called' : ''; })()}><CallButton p={r.p} sunday={act.latest} row={act.idx?.byPerson[r.p.id]?.[act.latest]} saveMark={act.saveMark} canMark={act.canMark} /></td>
                 </tr>
               );
             })}
@@ -187,7 +215,7 @@ function CallList({ fc, openPerson }) {
 }
 
 /* the forecast on the Attendance page: one line when closed, everything when open */
-export function ForecastPanel({ fc, openPerson, page = false }) {
+export function ForecastPanel({ fc, openPerson, page = false, act = {} }) {
   const [open0, setOpen] = useState(false);
   const open = page || open0;
   const real = useMemo(() => (fc ? fc.weeks.filter((w) => !w.none) : []), [fc]);
@@ -224,7 +252,8 @@ export function ForecastPanel({ fc, openPerson, page = false }) {
                           <td className="num" data-dl={r0(w.point)}><b>{r0(w.point)}</b></td>
                           <td className="num" data-dl={`${w.low}–${w.high}`}><b>{w.low}–{w.high}</b></td>
                           <td className="num muted" data-dl={`${w.wideLow}–${w.wideHigh}`}>{w.wideLow}–{w.wideHigh}</td>
-                          <td className="small" data-dl={[w.kind && `${w.kind.kind} ${sgn(w.kind.factor)}`, Math.abs(w.season - 1) >= 0.02 && `time of year ${sgn(w.season)}`].filter(Boolean).join(', ')}>
+                          <td className="small" data-dl={[w.hol && `${w.hol.name} celebration${w.hol.n ? ` ${sgn(w.hol.factor)}` : ''}`, w.kind && `${w.kind.kind} ${sgn(w.kind.factor)}`, Math.abs(w.season - 1) >= 0.02 && `time of year ${sgn(w.season)}`].filter(Boolean).join(', ')}>
+                            {w.hol && <span className="tag ok" title={w.hol.n ? `From ${w.hol.n} past celebration Sunday${w.hol.n === 1 ? '' : 's'}` : 'No past celebration Sunday recorded yet – no change until there is one'}>{w.hol.name} celebration{w.hol.n ? ` ${sgn(w.hol.factor)}` : ''}</span>}
                             {w.kind && <span className="tag sun">{w.kind.kind} {sgn(w.kind.factor)}</span>}
                             {Math.abs(w.season - 1) >= 0.02 && <span className="tag sun">time of year {sgn(w.season)}</span>}
                           </td>
@@ -251,7 +280,7 @@ export function ForecastPanel({ fc, openPerson, page = false }) {
               </div>
             ) : <div className="muted">Tick “called” on the Calls page when you call someone: after about 15 ticked calls the forecast learns how much calls bring people back here, and counts them.</div>}
           </div>
-          <CallList fc={fc} openPerson={openPerson} />
+          <CallList fc={fc} openPerson={openPerson} act={act} />
 
           <details className="fc-how">
             <summary>How it’s worked out, and how well it did</summary>
@@ -288,13 +317,21 @@ export function ForecastPanel({ fc, openPerson, page = false }) {
 }
 
 /* the Forecast tab (Attendance › Forecast): the coming Sundays, each new comer's chance, who to call first */
-export default function ForecastPage({ idx, D, latest, today, progBy, openPerson }) {
+export default function ForecastPage({ idx, D, latest, today, progBy, openPerson, saveMark, perm }) {
   const fc = useForecast({ idx, D, latest, today, progBy });
+  const act = { idx, latest, saveMark, canMark: !!perm?.mark };
   if (!fc) return <section className="card"><p className="muted">Working out the forecast… It needs at least 8 Sundays of attendance.</p></section>;
   return (
     <>
-      <ForecastPanel fc={fc} openPerson={openPerson} page />
-      <NewcomerOutlook fc={fc} openPerson={openPerson} />
+      <NewcomerOutlook fc={fc} openPerson={openPerson} act={act} />
+      <ForecastPanel fc={fc} openPerson={openPerson} page act={act} />
+      {fc.knownAway?.length > 0 && (
+        <section className="card">
+          <div className="card-title">Known to be away</div>
+          <p className="small muted" style={{ margin: '2px 0 8px' }}>Left out of the forecast until the date set on their profile.</p>
+          {fc.knownAway.map((x) => <div key={x.p.id} className="small">{x.p.name} – until {etLabel(x.until)}{x.note ? ` · ${x.note}` : ''}</div>)}
+        </section>
+      )}
     </>
   );
 }

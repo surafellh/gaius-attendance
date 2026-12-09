@@ -16,6 +16,15 @@ export default function PersonSheet({ person: p, onClose, idx, latest, today, D,
   const [manage, setManage] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [away, setAway] = useState({ until: p.away_until || '', note: p.away_note || '' });
+  const [awayMsg, setAwayMsg] = useState('');
+  async function saveAway(clear) {
+    const v = clear ? { away_until: null, away_note: null } : { away_until: away.until || null, away_note: away.note.trim() || null };
+    const { error } = await supabase.from('people').update(v).eq('id', p.id);
+    if (error) return setAwayMsg(/away_/.test(error.message) ? 'Needs the database update v13_hq_invite_numbers.sql first.' : `Not saved: ${error.message}`);
+    if (clear) setAway({ until: '', note: '' });
+    setAwayMsg(clear ? 'Cleared' : 'Saved'); reload(); setTimeout(() => setAwayMsg(''), 2000);
+  }
   const marks = idx.byPerson[p.id] || {};
   const f = personFacts(p, marks, idx.held, latest, semesterStart(semesterOf(latest)));
   const s = sundaysOf(sem);
@@ -65,6 +74,21 @@ export default function PersonSheet({ person: p, onClose, idx, latest, today, D,
         {tel && <a className="btn ghost small" href={tel}><Icon.phone width="16" height="16" /> Call</a>}
       </div>
 
+      {perm.mark && (
+        <div className="nc-switch away-box">
+          <div>
+            <b>Away until</b>
+            <span className="small muted">Travelling, exams, illness… The forecast leaves them out until this date, and Calls shows it.</span>
+          </div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input type="date" value={away.until} onChange={(e) => setAway({ ...away, until: e.target.value })} aria-label="Away until" />
+            <input value={away.note} onChange={(e) => setAway({ ...away, note: e.target.value })} placeholder="Why (optional)" aria-label="Why away" style={{ maxWidth: 170 }} />
+            <button className="btn small" disabled={!away.until} onClick={() => saveAway(false)}>Save</button>
+            {p.away_until && <button className="link small" onClick={() => saveAway(true)}>Clear</button>}
+            {awayMsg && <span className="small">{awayMsg}</span>}
+          </div>
+        </div>
+      )}
       {isNc && perm.mark && (
         <div className="nc-switch">
           <div>

@@ -149,3 +149,29 @@ export const semName = (sem) => `Semester ${semNo(sem)} · ${semYear(sem)}`;
 export const semRange = (sem) => (semNo(sem) === 1 ? 'Meskerem – Yekatit' : 'Megabit – Pagume');
 export const semKey = (no, year) => `${no === 2 ? 'Megabit' : 'Meskerem'} ${year}`;
 export const yearRange = (y) => [iso(etNewYear(y)), iso(etNewYear(y + 1) - DAY)];
+
+/* Orthodox Easter (Fasika) in a Gregorian year: the Julian-calendar date, moved to the Gregorian calendar (+13 days, 1900–2099) */
+export function fasika(gy) {
+  const a = gy % 4, b = gy % 7, c = gy % 19;
+  const d = (19 * c + 15) % 30, e = (2 * a + 4 * b - d + 34) % 7;
+  const month = Math.floor((d + e + 114) / 31), day = ((d + e + 114) % 31) + 1;   // Julian
+  return addDays(iso(Date.UTC(gy, month - 1, day)), 13);
+}
+// the Sunday before a date (never the date itself)
+export const sundayBefore = (d) => addDays(d, -(weekdayOf(d) || 7));
+
+/* the holidays the centers celebrate – on the Sunday before the holiday itself */
+export function celebrationsOf(gy) {
+  const ny = iso(etNewYear(gy - 7));          // Meskerem 1 of the Ethiopian year starting in Sept of gy
+  return [
+    { key: 'newyear', name: 'New Year (Enkutatash)', holiday: ny, sunday: sundayBefore(ny) },
+    { key: 'genna', name: 'Genna (Christmas)', holiday: `${gy}-01-07`, sunday: sundayBefore(`${gy}-01-07`) },
+    { key: 'fasika', name: 'Fasika (Easter)', holiday: fasika(gy), sunday: sundayBefore(fasika(gy)) },
+  ];
+}
+// is Sunday d a celebration Sunday? → { key, name, holiday, sunday } or null
+export function celebrationOn(d) {
+  const gy = Number(d.slice(0, 4));
+  for (const y of [gy - 1, gy, gy + 1]) for (const c of celebrationsOf(y)) if (c.sunday === d) return c;
+  return null;
+}
