@@ -32,7 +32,7 @@ export default function Meeting({ D, idx, latest, today, perm, personBy, progBy,
     const rows = idx.bySunday[latest] || [];
     const semStart = semesterStart(semesterOf(latest));
     const facts = rows.filter((r) => personBy[r.person_id]).map((r) => ({ p: personBy[r.person_id], r, f: personFacts(personBy[r.person_id], idx.byPerson[r.person_id], idx.held, latest, semStart) }));
-    const three = facts.filter((x) => callList('three').test(x) || callList('four').test(x));
+    const three = facts.filter((x) => callList('three').test(x) || callList('four').test(x) || callList('fourOld').test(x));
     if (three.length) out.push({ title: `Follow up ${three.length} people who missed 3+ Sundays`, details: three.map((x) => x.p.name).join(', ') });
     const promising = D.people.filter((p) => p.category === 'New Comer' && !p.archived && personFacts(p, idx.byPerson[p.id], idx.held, latest, semStart).promising);
     if (promising.length) out.push({ title: `Encourage ${promising.length} promising new comers toward membership`, details: promising.map((p) => p.name).join(', ') });

@@ -1,3 +1,4 @@
+import { semesterOf, semesterStart } from './ethiopian';
 // Attendance rules for Gaius Gerji
 // • Every Sunday stores a snapshot of each person's group and (for new comers) active flag,
 //   so old percentages never change when someone's status changes later.
@@ -128,7 +129,7 @@ export function personFacts(p, marks = {}, held, s, semesterStart) {
     semPresent, semRate: sem.length ? semPresent / (semHeld || 1) : null,
     sinceRate: since.length ? sincePresent / since.length : null, sinceCount: since.length, visits: upto.filter((d) => marks[d]?.status === 'Present').length,
     lastSeen: [...upto].reverse().find((d) => marks[d]?.status === 'Present'),
-    firstPresent, recentVisits, regular: twoInRow || recentVisits >= 3, everRegular, recentFrom: from,
+    on: s, firstPresent, recentVisits, regular: twoInRow || recentVisits >= 3, everRegular, recentFrom: from,
     promising: p.category === 'New Comer' && since.length >= 4 && sincePresent / since.length >= 0.5 && best >= 4,
   };
 }
@@ -139,6 +140,9 @@ export function personFacts(p, marks = {}, held, s, semesterStart) {
 export const RECENT_DAYS = 91;
 const isNc = (r) => r?.category === 'New Comer';
 const followed = (x) => (isNc(x.r) ? x.f.regular : counts(x.r));
+const missed4 = (x) => x.f.streak >= 4 && (isNc(x.r) ? x.f.everRegular : x.r?.category === 'Active Informal Member' ? x.f.recentVisits >= 1 : counts(x.r));
+// stopped coming before this semester began: last came before its first Sunday (or never came)
+const before = (x) => !x.f.lastSeen || x.f.lastSeen < semesterStart(semesterOf(x.f.on));
 export const CALL_LISTS = [
   { key: 'dropped', label: 'Came last Sunday, missed this one', accent: 'var(--warn)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' && followed(x) },
   { key: 'consistent', label: '…of them were coming 4+ weeks in a row', accent: 'var(--absent)', test: (x) => x.f.lastWeek === 'Present' && x.f.thisWeek === 'Absent' && x.f.consistent && followed(x) },
@@ -146,7 +150,8 @@ export const CALL_LISTS = [
   { key: 'three', label: 'Missed 3 Sundays in a row', accent: 'var(--absent)', test: (x) => x.f.streak === 3 && followed(x) },
   // 4+: new comers who were ever regular (2 Sundays in a row or 3+ at any time, no time limit);
   //     informal members only if they came at least once in the last 3 months
-  { key: 'four', label: 'Missed 4 or more in a row', accent: 'var(--absent)', test: (x) => x.f.streak >= 4 && (isNc(x.r) ? x.f.everRegular : x.r?.category === 'Active Informal Member' ? x.f.recentVisits >= 1 : counts(x.r)) },
+  { key: 'four', label: 'Missed 4+ in a row – this semester', accent: 'var(--absent)', test: (x) => missed4(x) && !before(x) },
+  { key: 'fourOld', label: 'Missed 4+ in a row – from previous semesters', accent: 'var(--absent)', test: (x) => missed4(x) && before(x) },
   // everyone who ever came only once – a list to keep, the same whichever Sunday is chosen (x is as of the latest Sunday)
   { key: 'once', label: 'Came only once', accent: 'var(--lime-2)', center: true, all: true, test: (x) => isNc(x.r) && x.f.visits === 1 },
 ];

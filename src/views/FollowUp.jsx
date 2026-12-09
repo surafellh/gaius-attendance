@@ -9,7 +9,8 @@ const RULE = {
   consistent: 'Of those who came last Sunday and missed this one: the ones who had come 4+ Sundays in a row.',
   two: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays.`,
   three: `New comers only if, in the last ${Math.round(RECENT_DAYS / 30)} months, they came 2 Sundays in a row or 3+ Sundays.`,
-  four: `New comers who were ever regular – 2 Sundays in a row or 3+ Sundays at any time. Informal members only if they came at least once in the last ${Math.round(RECENT_DAYS / 30)} months.`,
+  four: `Their last Sunday was in this semester. New comers who were ever regular – 2 Sundays in a row or 3+ Sundays at any time. Informal members only if they came at least once in the last ${Math.round(RECENT_DAYS / 30)} months.`,
+  fourOld: `They stopped coming before this semester began. New comers who were ever regular – 2 Sundays in a row or 3+ Sundays at any time. Informal members only if they came at least once in the last ${Math.round(RECENT_DAYS / 30)} months.`,
   once: 'Every new comer who has come only once, the most recent at the top – to keep and call when needed. The same whichever Sunday is chosen.',
 };
 const GROUPS = ['Leader', 'Member', 'Active Informal Member', 'Active New Comer', 'Inactive New Comer'];
