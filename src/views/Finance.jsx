@@ -43,7 +43,12 @@ function CenterInfo({ D, perm, reload, setError, idx, latest, summaries }) {
   const leaders = D.people.filter((p) => p.category === 'Leader' && !p.archived).length;
   const members = D.people.filter((p) => p.category === 'Member' && !p.archived).length;
   // active now = by the attendance rule (4 absences in a row → inactive), or the hand switch
-  const ncs = D.people.filter((p) => p.category === 'New Comer' && !p.archived && ncActiveNow(p, idx, latest)).length;
+  // active new comers now: came at least once, and active by the rule (4 absences in a row → inactive; 3 of the last 4 → active again)
+  // or the hand switch. Registered people who never came are not counted – they are shown apart.
+  const cameOnce = (p) => Object.values(idx.byPerson[p.id] || {}).some((r) => r.status === 'Present');
+  const ncAll = D.people.filter((p) => p.category === 'New Comer' && !p.archived);
+  const ncs = ncAll.filter((p) => cameOnce(p) && ncActiveNow(p, idx, latest)).length;
+  const ncNever = ncAll.filter((p) => !cameOnce(p)).length;
   const sem = semesterOf(latest);
   const semHeld = idx.held.filter((s) => s >= semesterStart(sem) && s <= latest);
   const avg = semHeld.length ? semHeld.reduce((n, s) => n + summaries[s].present, 0) / semHeld.length : null;
@@ -76,7 +81,7 @@ function CenterInfo({ D, perm, reload, setError, idx, latest, summaries }) {
       <section className="card">
         <div className="card-head"><div><div className="card-title">At a glance</div><div className="card-sub">{semName(sem)}</div></div></div>
         <div className="glance">
-          <div><b>{leaders}</b><span>leaders</span></div><div><b>{members}</b><span>members</span></div><div><b>{ncs}</b><span>active new comers</span></div>
+          <div><b>{leaders}</b><span>leaders</span></div><div><b>{members}</b><span>members</span></div><div title="New comers who came at least once and have not missed 4 Sundays in a row (or came back: 3 of their last 4)"><b>{ncs}</b><span>active new comers{ncNever ? ` · ${ncNever} registered, never came` : ''}</span></div>
           <div><b>{avg != null ? avg.toFixed(1) : '–'}</b><span>average present</span></div><div><b>{D.departments.length}</b><span>departments</span></div><div><b>{D.assets.length}</b><span>assets recorded</span></div>
         </div>
       </section>
