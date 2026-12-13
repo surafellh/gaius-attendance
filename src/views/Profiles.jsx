@@ -48,7 +48,7 @@ export default function Profiles({ D, idx, latest, perm, openPerson, reload, set
           ))}
         </div>
       </div>
-      {tab === 'promising' && <p className="small muted">New comers, active or not, who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit (after at least {RULES.minSundays} Sundays) and are not missing 4+ in a row now. Ready for membership: {RULES.readyMonths} months and {Math.round(RULES.readyRate * 100)}%+.</p>}
+      {tab === 'promising' && <p className="small muted">New comers, active or not, who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit (after at least {RULES.minSundays} Sundays) or of their last 12 Sundays and are not missing 4+ in a row now. Ready for membership: {RULES.readyMonths} months and {Math.round(RULES.readyRate * 100)}%+.</p>}
       <div className="people-grid">
         {list.map((p) => {
           const n = filled(p);

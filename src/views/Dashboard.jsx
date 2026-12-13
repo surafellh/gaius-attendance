@@ -264,11 +264,11 @@ export default function Dashboard({ idx, summaries, latest, week, setWeek, calIn
             <details key={t} className="nc-names" open={t.startsWith('Ready')}>
               <summary className="small"><b>{t}</b> · {l.length}</summary>
               <div className="chips" style={{ marginTop: 6 }}>
-                {l.map((p) => <button key={p.id} className="chipbtn" onClick={() => openPerson(p.id)}>{p.name}</button>)}
+                {l.map((p) => { const why = t.startsWith('Promising') ? readiness(p, idx.byPerson[p.id], idx.held, sel).promisingWhy : ''; return <button key={p.id} className="chipbtn" title={why} onClick={() => openPerson(p.id)}>{p.name}{why ? <span className="muted tiny"> · {why}</span> : null}</button>; })}
               </div>
             </details>
           ))}
-          <p className="tiny muted" style={{ margin: '8px 0 0' }}>Promising = a new comer who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit, after at least {RULES.minSundays} Sundays, and is not missing 4+ in a row now.</p>
+          <p className="tiny muted" style={{ margin: '8px 0 0' }}>Promising = a new comer, active or not, who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit (after at least {RULES.minSundays} Sundays) or of their last 12 Sundays, and is not missing 4+ in a row now. Missing 4 in a row earlier does not exclude anyone.</p>
         </section>)}
 
         {slot('programs', <section className="card">
@@ -418,7 +418,7 @@ function Promising({ idx, rows, personBy, sel, style }) {
   }).filter(({ x }) => x.promising).sort((a, b) => b.x.sinceRate - a.x.sinceRate || b.x.weeksIn - a.x.weeksIn).slice(0, 6);
   return (
     <section className="card" style={style}>
-      <div className="card-head"><div><div className="card-title">Promising members</div><div className="card-sub">New comers (active or not) who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit, after at least {RULES.minSundays} Sundays, and are not missing 4+ in a row now.</div></div></div>
+      <div className="card-head"><div><div className="card-title">Promising members</div><div className="card-sub">New comers (active or not) who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit (after at least {RULES.minSundays} Sundays) or of their last 12 Sundays, and are not missing 4+ in a row now.</div></div></div>
       {list.length === 0 ? <p className="muted small">No new comers meet the promising rule yet.</p> : (
         <ol className="rank-list">
           {list.map(({ p, x }, i) => (

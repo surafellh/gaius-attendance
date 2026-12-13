@@ -132,7 +132,7 @@ export function personFacts(p, marks = {}, held, s, semesterStart) {
     on: s, firstPresent, recentVisits, regular: twoInRow || recentVisits >= 3, everRegular, recentFrom: from,
     // promising: by attendance alone, active or not – enough Sundays since the first visit, a good rate since then,
     // and not gone right now (missing 4+ in a row puts them on the call list instead)
-    promising: p.category === 'New Comer' && since.length >= RULES.minSundays && sincePresent / since.length >= RULES.promisingRate && streak < 4,
+    promising: promisingOf(p, marks, held, s).ok,
   };
 }
 
@@ -201,10 +201,31 @@ export function readiness(p, marks = {}, held, s, periodStart) {
     periodPresent, periodHeld: period.length, periodRate: period.length ? periodPresent / period.length : null,
     ready: sixDone && sinceRate != null && sinceRate >= RULES.readyRate,
     // same rule as the Calls page: enough Sundays, a good rate, not missing 4+ in a row now
-    promising: (p.category === 'New Comer') && sinceFirst.length >= RULES.minSundays && sinceRate != null && sinceRate >= RULES.promisingRate && awayNow(marks, held, s) < 4,
+    promising: promisingOf(p, marks, held, s).ok, promisingWhy: promisingOf(p, marks, held, s).why,
     // kept for older callers
     score: sinceRate, present: sincePresent, possible: sinceFirst.length,
   };
+}
+
+/* Promising new comer (active or not), and not missing 4+ in a row right now:
+   · came X%+ of the Sundays since their first visit (after at least N Sundays), or
+   · came X%+ of their last 12 Sundays – so someone who started slowly and is consistent now is not missed.
+   Missing 4 in a row at some point in the past does not exclude anyone. */
+export const RECENT_SUNDAYS = 12;
+export function promisingOf(p, marks = {}, held = [], s) {
+  if (p?.category !== 'New Comer') return { ok: false };
+  const upto = held.filter((d) => d <= s);
+  const first = upto.find((d) => marks[d]?.status === 'Present');
+  if (!first) return { ok: false };
+  const since = upto.filter((d) => d >= first);
+  const came = (list) => list.filter((d) => marks[d]?.status === 'Present').length;
+  const sinceRate = came(since) / since.length;
+  const last = since.slice(-RECENT_SUNDAYS);
+  const recentRate = since.length >= RECENT_SUNDAYS ? came(last) / last.length : null;
+  if (awayNow(marks, held, s) >= 4) return { ok: false, sinceRate, recentRate, why: 'missing 4+ in a row now' };
+  if (since.length >= RULES.minSundays && sinceRate >= RULES.promisingRate) return { ok: true, sinceRate, recentRate, why: `${Math.round(sinceRate * 100)}% since first visit` };
+  if (recentRate != null && recentRate >= RULES.promisingRate) return { ok: true, sinceRate, recentRate, why: `${Math.round(recentRate * 100)}% of the last ${RECENT_SUNDAYS} Sundays` };
+  return { ok: false, sinceRate, recentRate, why: 'below the cutoff' };
 }
 
 function awayNow(marks, held, s) {
