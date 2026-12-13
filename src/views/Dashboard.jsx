@@ -67,7 +67,13 @@ export default function Dashboard({ idx, summaries, latest, week, setWeek, calIn
     const ncRows = rows.filter((r) => r.category === 'New Comer' && r.active);
     const ready = ncRows.map((r) => personBy[r.person_id]).filter(Boolean).filter((p) => readiness(p, idx.byPerson[p.id], idx.held, sel).ready);
     const becameMembers = D.history.filter((h) => h.category === 'Member' && inP(h.since) && h.note !== 'from sheet').length;
-    return { first: first.length, cameBack: cameBack.length, activeNow: ncRows.length, ready, becameMembers };
+    // promising (the shared rule: enough Sundays, a good rate since the first visit, not missing 4+ now)
+    const isPromising = (p) => !p.archived && p.category === 'New Comer' && readiness(p, idx.byPerson[p.id], idx.held, sel).promising;
+    const rate = (p) => readiness(p, idx.byPerson[p.id], idx.held, sel).sinceRate || 0;
+    const byRate = (a, b) => rate(b) - rate(a);
+    const promisingFirst = first.filter(isPromising).sort(byRate);
+    const promisingAll = D.people.filter(isPromising).sort(byRate);
+    return { first: first.length, cameBack: cameBack.length, activeNow: ncRows.length, ready, becameMembers, promisingFirst, promisingAll };
   }, [idx, D.people, D.history, PN.from, PN.to, sel, rows, personBy]); // eslint-disable-line
 
   // month by month inside the period
@@ -246,7 +252,7 @@ export default function Dashboard({ idx, summaries, latest, week, setWeek, calIn
         {slot('newcomers', <section className="card">
           <div className="card-head"><div><div className="card-title">New comers · {PN.label}</div><div className="card-sub">Ready = {RULES.readyMonths} months since the first visit and at least {Math.round(RULES.readyRate * 100)}% since then. Leaders still decide.</div></div>{cardPeriod('nc')}</div>
           <div className="funnel">
-            {[['First-time visitors', pipeline.first], ['Came back again', pipeline.cameBack], ['Active new comers now', pipeline.activeNow], ['Ready for membership', pipeline.ready.length], ['Became members', pipeline.becameMembers]].map(([l, n], i, arr) => (
+            {[['First-time visitors', pipeline.first], ['Came back again', pipeline.cameBack], ['Active new comers now', pipeline.activeNow], ['Promising – of these first-timers', pipeline.promisingFirst.length], ['Promising – all new comers', pipeline.promisingAll.length], ['Ready for membership', pipeline.ready.length], ['Became members', pipeline.becameMembers]].map(([l, n], i, arr) => (
               <div className="funnel-row" key={l}>
                 <span>{l}</span>
                 <span className="funnel-track"><span style={{ width: `${(n / Math.max(1, ...arr.map((a) => a[1]))) * 100}%`, opacity: 1 - i * 0.12 }} /></span>
@@ -254,11 +260,15 @@ export default function Dashboard({ idx, summaries, latest, week, setWeek, calIn
               </div>
             ))}
           </div>
-          {pipeline.ready.length > 0 && !hq && (
-            <div className="chips" style={{ marginTop: 12 }}>
-              {pipeline.ready.map((p) => <button key={p.id} className="chipbtn" onClick={() => openPerson(p.id)}>{p.name}</button>)}
-            </div>
-          )}
+          {!hq && [['Promising – first came in ' + PN.label, pipeline.promisingFirst], ['Promising – all new comers', pipeline.promisingAll], ['Ready for membership', pipeline.ready]].filter(([, l]) => l.length).map(([t, l]) => (
+            <details key={t} className="nc-names" open={t.startsWith('Ready')}>
+              <summary className="small"><b>{t}</b> · {l.length}</summary>
+              <div className="chips" style={{ marginTop: 6 }}>
+                {l.map((p) => <button key={p.id} className="chipbtn" onClick={() => openPerson(p.id)}>{p.name}</button>)}
+              </div>
+            </details>
+          ))}
+          <p className="tiny muted" style={{ margin: '8px 0 0' }}>Promising = a new comer who came {Math.round(RULES.promisingRate * 100)}%+ of the Sundays since their first visit, after at least {RULES.minSundays} Sundays, and is not missing 4+ in a row now.</p>
         </section>)}
 
         {slot('programs', <section className="card">
